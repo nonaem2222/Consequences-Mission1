@@ -1,0 +1,31 @@
+# Instructions for an AI working on this game
+
+## Who does what
+The user tests, writes the story and decides the design. The AI codes. Don't build anything that wasn't asked for. Keep it simple and token-light. Don't remake parts that already work (especially the prologue).
+
+## The user's rules
+- Use the **Meshy models** (assets/models), not hand-built shapes, for planes, cars, buildings, grass and roads.
+- Every car is the Meshy sedan, repainted (`ASSET.car(colour)`).
+- The player's plane is the **yellow crop duster** (`ASSET.plane('player')`), the same one in the prologue and mission 1. No ground attached to it. The rusty/crashed duster is not the player's plane.
+- Objectives sit at the bottom centre, GTA style, with key words in green: `objective(el,'Drive to the *motel*.')`.
+- One fixed look for the player (`HERO`). No auto-walk or click-to-walk. File size doesn't matter.
+
+## Files
+- `Consequences.html`: the built game. It needs the `data/` folder next to it. **Don't edit it**; edit src/ and run `python3 src/build.py`.
+- `data/`: the optimised models, ground textures and map, one script file each.
+- `src/mission1.js`: mission 1 (map, buildings, phone, story steps, driving, GPS).
+- `src/prologue.js`, `prologue.html`, `prologue.css`: the prologue.
+- `src/common.js`: model loading, car paint, planes, sounds.
+- `src/lib/`: three.js r128, loaders, the characters and the 100-NPC rig.
+- `assets/`: full-detail model copies (`models/`), the optimised ones the game is built from (`game/`), characters, animations, concept art, textures, map. Original Meshy zips are in the user's GitHub repo (ConsequencesGame).
+- `tools/`: model conversion and the play-test script (they need node, three@0.128.0, playwright, gltf-transform; adjust paths first).
+- `reference/`: old game code, notes and chat exports. Reference only.
+
+## How it works
+- The title menu sets `#prologue` or `#mission1` in the address and reloads; only that chapter runs.
+- Mission steps are the `step` variable in `story()`: land, sell, wait, landing, walk, ask, price, sold, leave, police, point, away, hey, reply, take, gps, drive, walkin, pay, end.
+- Vehicles face -z. Building fronts face +z.
+- To add a building: put a GLB and a `_far` low-detail GLB in assets/game (create the folder; build.py turns them into data/), add its size to `KIND`, and add it to a district list in `plan()`.
+
+## Check before handing over
+Build, open with no console errors, and play mission 1 from landing to "Mission Passed" (tools/playtest_mission1.js).

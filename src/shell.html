@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Consequences</title>
+<style>{{CSS}}
+#menu{position:fixed;inset:0;z-index:100;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(#3a2b20,#0b0806);color:#fff;font:16px system-ui}
+#menu h1{font:64px Impact,system-ui;letter-spacing:3px;margin:0 0 10px;color:#e8b339}
+#menu button{font-size:20px;width:280px;padding:14px}</style></head><body>
+<div id="menu"><h1>CONSEQUENCES</h1><button data-go="prologue">Prologue · The job</button><button data-go="mission1">Mission 1 · Make an Offer</button><div>Click a chapter. Sound starts after your first click or key.</div></div>
+<div id="pro-dom" hidden>{{PROLOGUE_DOM}}</div>
+{{LIBS}}
+{{DATA}}
+<script>{{COMMON}}</script>
+<script type="text/plain" id="src-prologue">{{PROLOGUE}}</script>
+<script type="text/plain" id="src-mission1">{{MISSION1}}</script>
+<script>
+(function(){
+  const which=location.hash.slice(1), menu=document.getElementById('menu');
+  if(which!=='prologue'&&which!=='mission1'){ menu.style.display='flex';
+    menu.onclick=e=>{ const g=e.target.dataset&&e.target.dataset.go; if(g){ location.hash=g; location.reload(); } }; return; }
+  if(which==='prologue') document.getElementById('pro-dom').hidden=false;
+  const s=document.createElement('script'); s.textContent=document.getElementById('src-'+which).textContent; document.body.appendChild(s);
+})();
+</script></body></html>
