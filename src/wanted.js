@@ -100,7 +100,7 @@ function chase(dt,o){
   for(const u of units){
     const c=u.car.position, g=u.officer.g, on=Math.floor(performance.now()/180)%2; u.car.userData.l[0].visible=!!on; u.car.userData.l[1].visible=!on;
     const dCar=Math.hypot(o.x-c.x,o.z-c.z), from=g.visible&&!u.dead?g.position:c;
-    if(!u.dead&&!inRoom&&sees(from,o,80)) seen=true;
+    if(!u.dead&&!(inRoom&&!doorOpen)&&sees(from,o,80)) seen=true;
     if(u.dead) continue;
     const chasing=g.visible?dCar>30:true;
     if(chasing){
@@ -124,33 +124,65 @@ function chase(dt,o){
 }
 
 /* ---- motel room and parking ---- */
-const ROOM={x:8000,z:8000};
-(function room(){
-  const add=(w,h,d,c,x,y,z)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),lam({color:c})); m.position.set(ROOM.x+x,y,ROOM.z+z); scene.add(m); return m; };
-  add(8,0.1,7,0x7a5a46,0,-0.05,0); add(8,3.2,0.15,0xcdb998,0,1.6,-3.55); add(8,3.2,0.15,0xcdb998,0,1.6,3.55); add(0.15,3.2,7,0xbfa985,-4.05,1.6,0); add(0.15,3.2,7,0xbfa985,4.05,1.6,0);
-  add(2.0,0.45,3.0,0x5b3a2a,-2.7,0.22,-1.9); add(1.9,0.2,2.9,0xe9e2d2,-2.7,0.55,-1.9); add(1.9,0.08,1.8,0x8c3b35,-2.7,0.68,-1.35); add(1.3,0.18,0.55,0xffffff,-2.7,0.72,-3.0);
-  add(0.7,0.6,0.7,0x4a3022,-1.2,0.3,-3.05); add(0.3,0.45,0.3,0xffd98a,-1.2,0.85,-3.05);
-  add(1.8,0.7,0.6,0x4a3022,2.2,0.35,-3.1); add(1.3,0.8,0.08,0x111418,2.2,1.15,-3.2);
-  add(2.2,1.2,0.05,0x1c2b45,0.6,1.8,-3.46); add(2.4,0.1,0.07,0xe9e2d2,0.6,2.45,-3.45);
-  add(1.3,2.4,0.08,0x2f5a4c,0,1.2,3.46); add(0.1,0.1,0.14,0xd9b23a,0.45,1.15,3.4);
-})();
-const roomDoor=V3(ROOM.x,ROOM.z+2.9), bed=V3(ROOM.x-1.2,ROOM.z-1.4);
+/* The Meshy motel room, standing beside the motel. It has a bed wall and a door wall; we add the other two, a roof and the outside.
+   Numbers below are in the model's own units (k metres each): floor at y=-43.5, door in the +x wall between z=49 and z=81. */
+const RK=0.032, FLOOR=-43.5, DOOR={z0:49,z1:81,top:37.5};
+const roomGroup=new THREE.Group();
+{ const a=Math.atan2(M[0]-motelRoad.x,M[1]-motelRoad.z)+Math.PI, f=[Math.sin(motelAng),Math.cos(motelAng)];    // f = towards the road
+  roomGroup.position.set(M[0]-f[1]*23+f[0]*5, 0.14, M[1]+f[0]*23+f[1]*5); roomGroup.rotation.y=motelAng-Math.PI/2; scene.add(roomGroup); }
+roomGroup.updateMatrixWorld(true);
+const rw=(x,z,y)=>roomGroup.localToWorld(new THREE.Vector3(x*RK,y||0,z*RK));           // model units -> world
+const rl=(x,z)=>{ const v=roomGroup.worldToLocal(new THREE.Vector3(x,0,z)); return [v.x/RK,v.z/RK]; };
+const hinge=new THREE.Group(); hinge.position.set(79*RK,0,DOOR.z0*RK); roomGroup.add(hinge);
+let doorOpen=false;
+ASSET.load('room').then(src=>{ let mesh; src.updateMatrixWorld(true); src.traverse(o=>{ if(o.isMesh) mesh=o; });
+  const geo=mesh.geometry.clone().applyMatrix4(mesh.matrixWorld), pos=geo.attributes.position, idx=geo.index.array, keep=[], leaf=[];
+  for(let i=0;i<idx.length;i+=3){ let x=0,y=0,z=0; for(let k=0;k<3;k++){ x+=pos.getX(idx[i+k])/3; y+=pos.getY(idx[i+k])/3; z+=pos.getZ(idx[i+k])/3; }
+    (x>72&&z>DOOR.z0&&z<DOOR.z1&&y>FLOOR+0.6&&y<DOOR.top?leaf:keep).push(idx[i],idx[i+1],idx[i+2]); }
+  const mat=new THREE.MeshLambertMaterial({map:mesh.material.map,emissive:0x333333,emissiveMap:mesh.material.map,side:THREE.DoubleSide});
+  const part=ids=>{ const g=geo.clone(); g.setIndex(ids); const m=new THREE.Mesh(g,mat); m.scale.setScalar(RK); m.position.y=-FLOOR*RK; m.frustumCulled=false; return m; };
+  roomGroup.add(part(keep)); const d=part(leaf); d.position.x=-79*RK; d.position.z=-DOOR.z0*RK; hinge.add(d); });
+{ const box=(x0,x1,y0,y1,z0,z1,c,parent)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry((x1-x0)*RK,(y1-y0)*RK,(z1-z0)*RK),new THREE.MeshLambertMaterial({color:c,emissive:c,emissiveIntensity:0.12}));
+    m.position.set((x0+x1)/2*RK,(y0+y1)/2*RK,(z0+z1)/2*RK); (parent||roomGroup).add(m); return m; };
+  const IN=0xc2b394, OUT=0xc79d6f, H=92.5, T=(DOOR.top-FLOOR);
+  box(-85,-82,0,H,-97,97,IN); box(-82,82,0,H,94.5,97,IN);                       // the two walls the model lacks
+  box(-86.5,-85,0,H,-99,99,OUT); box(-86.5,85,0,H,97,99,OUT); box(-86.5,85,0,H,-99,-96,OUT);
+  box(82.5,85,0,H,-96,DOOR.z0,OUT); box(82.5,85,0,H,DOOR.z1,97,OUT); box(82.5,85,T,H,DOOR.z0,DOOR.z1,OUT);
+  box(72,86.5,0,T+4,DOOR.z0-3.5,DOOR.z0+2.5,0x6b4a2e); box(72,86.5,0,T+4,DOOR.z1-2.5,DOOR.z1+3.5,0x6b4a2e); box(72,86.5,T-3,T+4,DOOR.z0+2.5,DOOR.z1-2.5,0x6b4a2e);   // door frame, hides the cut edge
+  box(-90,89,H,H+5,-102,102,0x8a4a34);                                          // roof and ceiling
+  box(1.6,3,0,T,0,DOOR.z1-DOOR.z0,0x2f5a4c,hinge); box(3,5,T*0.46,T*0.5,24,28,0xd9b23a,hinge);   // outside face of the door
+  const c=document.createElement('canvas'); c.width=256; c.height=80; const g=c.getContext('2d'); g.fillStyle='#2b1d14'; g.fillRect(0,0,256,80); g.fillStyle='#f3d27a'; g.font='bold 46px Georgia'; g.textAlign='center'; g.fillText('ROOM 1',128,56);
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.2,0.38),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)})); sign.rotation.y=Math.PI/2; sign.position.set(85.4*RK,(T+9)*RK,(DOOR.z0+DOOR.z1)/2*RK); roomGroup.add(sign);
+}
+/* solid walls and furniture; null = not at the room, let the normal test decide */
+const FURNITURE=[[-60,12,-96,-8],[16,44,-96,-73],[52,80,5,32],[-42,10,65,97]];
+function roomHit(x,z,r){ const [lx,lz]=rl(x,z), R=Math.min(r,0.3)/RK;
+  if(lx<-86-R||lx>85+R||lz<-99-R||lz>99+R) return null;
+  if(doorOpen&&lx>66&&lz>DOOR.z0+5&&lz<DOOR.z1-5) return false;                    // the doorway
+  if(lx>77-R||lx<-82+R||lz<-95+R||lz>94-R) return true;
+  return FURNITURE.some(b=>lx>b[0]-R*0.6&&lx<b[1]+R*0.6&&lz>b[2]-R*0.6&&lz<b[3]+R*0.6); }
+const insideRoom=(x,z)=>{ const [lx,lz]=rl(x,z); return lx>-82&&lx<80&&lz>-96&&lz<95; };
+const doorOut=rw(100,65), doorMid=rw(80,65), bed=rw(25,-45), roomSpawn=rw(35,30);
 const fwdM=[Math.sin(motelAng),Math.cos(motelAng)], PARK=V3(M[0]+fwdM[0]*15+fwdM[1]*11, M[1]+fwdM[1]*15-fwdM[0]*11);
 { const c=document.createElement('canvas'); c.width=256; c.height=448; const g=c.getContext('2d'); g.strokeStyle='#f5e14a'; g.lineWidth=12; g.strokeRect(8,8,240,432); g.fillStyle='#f5e14a'; g.font='bold 46px system-ui'; g.textAlign='center'; g.fillText('YOUR',128,200); g.fillText('PARKING',128,260);
   const m=new THREE.Mesh(new THREE.PlaneGeometry(4.2,7.4),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false})); m.rotation.set(-Math.PI/2,0,motelAng); m.position.set(PARK.x,0.2,PARK.z); scene.add(m); }
 let parked=null;
 function parkCar(g){ parked=g; const i=left.indexOf(g); if(i>-1) left.splice(i,1); store.set('car',{hex:g.userData.hex===undefined?null:g.userData.hex,yaw:g.rotation.y}); SFX.ding(); lineEl.textContent='Car parked and saved.'; }
-function enterRoom(){ inRoom=true; armed=false; SFX.door(); me.g.position.set(roomDoor.x,0,roomDoor.z-0.6); head=0; snap=true; }
-function exitRoom(){ inRoom=false; SFX.door(); me.g.position.set(motelDoor.x,0,motelDoor.z); head=motelAng+Math.PI; snap=true; }
 function save(){ store.set('game',{money,ammo}); }
-/* E key inside or at the motel; returns true when it did something */
+function missionPassed(){ go('end','','Home, for now.'); store.set('passed',1); save(); doneEl.style.display='grid'; document.exitPointerLock&&document.exitPointerLock();
+  doneEl.innerHTML='<big>MISSION PASSED</big><div>A room at Tere\'s. $'+money+' left.</div><div><button onclick="this.closest(\'#done\').style.display=\'none\'">Look around</button><button onclick="location.hash=\'mission1\';location.reload()">Replay mission 1</button></div>'; }
+/* E at the door or the bed; returns true when it did something */
 function useMotel(){
-  if(inRoom){ if(near(roomDoor,1.6)) exitRoom(); else if(near(bed,2.2)){ hp=100; save(); SFX.ding(); lineEl.textContent='You rest. Game saved.'; } return true; }
-  if((step==='room'||step==='end')&&near(motelDoor,6)){ if(stars){ lineEl.textContent='Lose the police first.'; return true; } enterRoom();
-    if(step==='room'){ go('end','','Home, for now.'); store.set('passed',1); save(); doneEl.style.display='grid'; document.exitPointerLock&&document.exitPointerLock();
-      doneEl.innerHTML='<big>MISSION PASSED</big><div>A room at Tere\'s. $'+money+' left.</div><div><button onclick="this.closest(\'#done\').style.display=\'none\'">Look around</button><button onclick="location.hash=\'mission1\';location.reload()">Replay mission 1</button></div>'; }
-    return true; }
+  if(near(doorMid,2.0)){ if(step!=='room'&&step!=='end'){ lineEl.textContent='Locked. You need to pay Tere for it.'; return true; }
+    const [lx,lz]=rl(me.g.position.x,me.g.position.z); if(doorOpen&&lx>68&&lx<95&&lz>DOOR.z0-4&&lz<DOOR.z1+4){ lineEl.textContent='Step out of the doorway to close it.'; return true; }
+    doorOpen=!doorOpen; SFX.door(); return true; }
+  if(inRoom&&near(bed,1.8)){ hp=100; save(); SFX.ding(); lineEl.textContent='You rest. Game saved.'; return true; }
   return false;
+}
+function roomUpdate(dt){
+  hinge.rotation.y+=((doorOpen?1.75:0)-hinge.rotation.y)*Math.min(1,dt*6);
+  inRoom=mode==='foot'&&insideRoom(me.g.position.x,me.g.position.z);
+  if(inRoom&&step==='room'&&!stars) missionPassed();
 }
 
 /* ---- mouse: click to look around, left click fires ---- */
@@ -163,7 +195,7 @@ function drawGun(){ if(mode!=='foot'||inRoom||down) return; armed=!armed; SFX.ta
 
 /* ---- every frame ---- */
 function wantedUpdate(dt,o){
-  shotT-=dt; hurtT+=dt; if(hurtT>5&&!down) hp=Math.min(100,hp+4*dt); pain.style.opacity=Math.max(0,pain.style.opacity-dt*1.5);
+  roomUpdate(dt); shotT-=dt; hurtT+=dt; if(hurtT>5&&!down) hp=Math.min(100,hp+4*dt); pain.style.opacity=Math.max(0,pain.style.opacity-dt*1.5);
   if(down){ down-=dt; if(down<=0){ down=0; respawn(); } return; }
   if(mode!=='foot') armed=false;
   /* running people over */
@@ -188,4 +220,4 @@ function wantedUpdate(dt,o){
 }
 
 /* for automated testing */
-window.__m1={peds,callers,units,extras,shoot,crime,hurt,setStars,PARK,enterRoom,get stars(){return stars},get hp(){return hp},get ammo(){return ammo},get inRoom(){return inRoom},set step2(v){step=v},onFoot,getIn,use,camera,traffic,touches,frame,get step(){return step},get mode(){return mode},get money(){return money},get ready(){return ready},K,me,myPlane,openCar,motelDoor,F,M,get path(){return path},get head(){return head},set head(v){head=v},get ride(){return ride},route,roadSpot,press(c){dispatchEvent(new KeyboardEvent('keydown',{code:c}));dispatchEvent(new KeyboardEvent('keyup',{code:c}))}};
+window.__m1={rw,rl,doorOut,hit,get doorOpen(){return doorOpen},peds,callers,units,extras,shoot,crime,hurt,setStars,PARK,get stars(){return stars},get hp(){return hp},get ammo(){return ammo},get inRoom(){return inRoom},set step2(v){step=v},onFoot,getIn,use,camera,traffic,touches,frame,get step(){return step},get mode(){return mode},get money(){return money},get ready(){return ready},K,me,myPlane,openCar,motelDoor,F,M,get path(){return path},get head(){return head},set head(v){head=v},get ride(){return ride},route,roadSpot,press(c){dispatchEvent(new KeyboardEvent('keydown',{code:c}));dispatchEvent(new KeyboardEvent('keyup',{code:c}))}};

@@ -38,3 +38,8 @@ Build, open with no console errors, and play mission 1 from landing to "Mission 
 
 ## Releases (user's rule, with their consent to push)
 - Every update goes to GitHub (nonaem2222/Consequences-Mission1) as a **new** file: Consequences1.html, Consequences2.html, ... Run `python3 src/build.py N` with the next number. Never overwrite an older one.
+
+## Motel room
+- The room is the Meshy model `assets/models/Room.glb` (game copy `assets/game/room.glb`), standing beside the motel as Room 1. Code is in `src/wanted.js` (`roomGroup`).
+- The player walks in: E opens or closes the door. No teleporting in or out. (Free roam and reloads may start him inside.)
+- The model only had a bed wall and a door wall. The other two walls, roof, outer shell, sign and door frame are added in code. Furniture colliders are the `FURNITURE` list.

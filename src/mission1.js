@@ -66,7 +66,7 @@ const lots=[], cells=new Map(), CELL=40, key=(x,z)=>Math.floor(x/CELL)+','+Math.
 })();
 const CH=180, chunks=new Map();
 function addSolid(x,z,hw,hd){ const s={x,z,hw,hd}; for(let i=Math.floor((x-hw)/CELL);i<=Math.floor((x+hw)/CELL);i++) for(let j=Math.floor((z-hd)/CELL);j<=Math.floor((z+hd)/CELL);j++){const k=i+','+j; if(!cells.has(k))cells.set(k,[]); cells.get(k).push(s);} }
-const hit=(x,z,r)=>{const l=cells.get(key(x,z)); if(l) for(const s of l) if(Math.abs(x-s.x)<s.hw+r&&Math.abs(z-s.z)<s.hd+r) return true; if(x>7000) return Math.abs(x-8000)>3.6||Math.abs(z-8000)>3.1||(x<7998.6&&z<7999.4);
+const hit=(x,z,r)=>{const l=cells.get(key(x,z)); if(l) for(const s of l) if(Math.abs(x-s.x)<s.hw+r&&Math.abs(z-s.z)<s.hd+r) return true; const rh=roomHit(x,z,r); if(rh!==null) return rh;
   return wet(x,z)&&!segs.some(s=>dist2(x,z,s)<s.w/2+1)};   // roads over water are bridges
 const geoOf=(name,size)=>ASSET.load(name).then(src=>{ const f=ASSET.fit(src,size,'max',0); f.updateMatrixWorld(true); let mesh; f.traverse(o=>{if(o.isMesh)mesh=o}); const g=mesh.geometry.clone().applyMatrix4(mesh.matrixWorld); g.computeBoundingSphere(); return {g,m:mesh.material,size:f.userData.size}; });
 const buildingsReady=Promise.all(Object.entries(KIND).map(([k,size])=>Promise.all([geoOf(k,size),geoOf(k+'_far',size)]).then(([near,far])=>{
@@ -282,7 +282,7 @@ function story(dt){
   else if(step==='reply'&&k){ go('take','Take the *open car* by the road. Press *E*.','You: "You too. Thank you."'); }
   else if(step==='drive'&&mode==='car'&&near(motelDoor,30)) objective(objEl,'Stop and press *E* to get out.');
   else if(step==='walkin'&&near(motelDoor,6)) objective(objEl,'Press *E* to ask for a *room*.');
-  else if(step==='pay'&&k){ pay(-60); go('room','Go to your *room*. Press *E* at the motel *door*.','Tere hands you a key.'); }
+  else if(step==='pay'&&k){ pay(-60); go('room','Go to *Room 1*. Press *E* to open the *door* and walk in.','Tere hands you a key.'); }
   if(step==='away'||step==='hey'||step==='reply'||step==='take'){ if(cop&&step==='take'){ if(walk(cop,police.position,dt,2.2)){ cop.g.visible=false; police.position.x-=10*dt; police.rotation.y=Math.PI/2; if(police.position.x<F[0]-200) police.visible=false; } } }
 }
 
@@ -358,7 +358,7 @@ function radar(o){
   mg.drawImage(img,0,0,1988,1864);
   if(path){ mg.strokeStyle='#b44cff'; mg.lineWidth=(big?7:6)/sc; mg.lineJoin=mg.lineCap='round'; mg.beginPath(); path.forEach((q,i)=>mg[i?'lineTo':'moveTo'](u(q[0]),v(q[1]))); mg.stroke(); }
   const dot=(x,z,c)=>{mg.fillStyle=c; mg.beginPath(); mg.arc(u(x),v(z),6/sc,0,7); mg.fill();};
-  if(step==='sell') dot(myPlane.position.x,myPlane.position.z,'#5ee06a'); if(step==='take') dot(openCar.position.x,openCar.position.z,'#5ee06a'); if(path) dot(motelDoor.x,motelDoor.z,'#5ee06a'); if(step==='land') dot(F[0],F[1],'#5ee06a');
+  if(step==='sell') dot(myPlane.position.x,myPlane.position.z,'#5ee06a'); if(step==='take') dot(openCar.position.x,openCar.position.z,'#5ee06a'); if(path) dot(motelDoor.x,motelDoor.z,'#5ee06a'); if(step==='room') dot(doorOut.x,doorOut.z,'#5ee06a'); if(step==='land') dot(F[0],F[1],'#5ee06a');
   mg.translate(u(o.x),v(o.z)); mg.rotate(-head); mg.fillStyle='#fff'; mg.strokeStyle='#000'; mg.lineWidth=2/sc; mg.beginPath(); mg.moveTo(0,-10/sc); mg.lineTo(7/sc,8/sc); mg.lineTo(-7/sc,8/sc); mg.closePath(); mg.fill(); mg.stroke();
 }
 let reT=0;
@@ -390,9 +390,10 @@ function frame(dt){
   if(mode==='foot') for(let i=0;i<8&&hit(want.x,want.z,0.3);i++){ want.x+=(o.x-want.x)*0.2; want.z+=(o.z-want.z)*0.2; want.y+=0.25; }
   if(mode==='foot'&&myPlane.visible&&Math.hypot(want.x-myPlane.position.x,want.z-myPlane.position.z)<7) want.y=Math.max(want.y,6.5);   // look over the wings
   if(armed){ want.set(o.x-f[0]*3.4-f[1]*0.9,2.3-pitch,o.z-f[1]*3.4+f[0]*0.9); }
-  if(inRoom) want.set(Math.max(7996.6,Math.min(8003.4,o.x-f[0]*3)),2.9,Math.max(7997,Math.min(8003,o.z-f[1]*3)));
-  if(snap||armed){ camera.position.copy(want); snap=false; } else camera.position.lerp(want,1-Math.exp(-dt*(mode==='plane'?20:9)));
-  if(step==='leave'&&andres&&!andres.g.visible) camera.lookAt(myPlane.position.x,myPlane.position.y+2,myPlane.position.z); else if(armed) camera.lookAt(camera.position.x+f[0]*10,camera.position.y+pitch*10-0.6,camera.position.z+f[1]*10); else camera.lookAt(o.x+f[0]*(inRoom?1:4),o.y+1.4,o.z+f[1]*(inRoom?1:4));
+  if(inRoom){ const [cx,cz]=rl(o.x-f[0]*2.4,o.z-f[1]*2.4); want.copy(rw(Math.max(-77,Math.min(73,cx)),Math.max(-90,Math.min(89,cz)),2.5)); }
+  const fov=inRoom?78:62; if(camera.fov!==fov){ camera.fov=fov; camera.near=inRoom?0.2:0.5; camera.updateProjectionMatrix(); }
+  if(snap||armed||inRoom){ camera.position.copy(want); snap=false; } else camera.position.lerp(want,1-Math.exp(-dt*(mode==='plane'?20:9)));
+  if(step==='leave'&&andres&&!andres.g.visible) camera.lookAt(myPlane.position.x,myPlane.position.y+2,myPlane.position.z); else if(armed) camera.lookAt(camera.position.x+f[0]*10,camera.position.y+pitch*10-0.6,camera.position.z+f[1]*10); else camera.lookAt(o.x+f[0]*(inRoom?0.6:4),o.y+(inRoom?1.3:1.4),o.z+f[1]*(inRoom?0.6:4));
   camera.updateMatrixWorld(); wantedUpdate(dt,o);
   cull(o); if(!window.__norender){ radar(o); renderer.render(scene,camera); }
 }
@@ -400,5 +401,5 @@ function loop(now){ requestAnimationFrame(loop); const dt=Math.min(0.05,Math.max
 Promise.all([buildingsReady,ASSET.load('player'),ASSET.load('andres'),ASSET.load('car'),ASSET.load('car_far'),ASSET.load('prop'),ASSET.load('motel'),new Promise(r=>MAPIMG.complete?r():MAPIMG.onload=r)]).then(()=>setTimeout(()=>{
   shot=photo(); loadEl.style.display='none'; ready=true;
   const car=store.get('car'); if(car){ parked=ASSET.car(car.hex); parked.position.copy(PARK); parked.rotation.y=car.yaw; scene.add(parked); }
-  if(location.hash==='#free'){ const s=store.get('game')||{}; money=0; pay(s.money||0); ammo=s.ammo===undefined?AMMO_START:s.ammo; myPlane.visible=false; go('end','','Tere No-Tell Motel.'); onFoot(motelDoor.x,motelDoor.z); enterRoom(); } },300));
+  if(location.hash==='#free'){ const s=store.get('game')||{}; money=0; pay(s.money||0); ammo=s.ammo===undefined?AMMO_START:s.ammo; myPlane.visible=false; go('end','','Tere No-Tell Motel.'); onFoot(roomSpawn.x,roomSpawn.z); head=Math.atan2(roomSpawn.x-bed.x,roomSpawn.z-bed.z); inRoom=true; } },300));
 requestAnimationFrame(loop);
