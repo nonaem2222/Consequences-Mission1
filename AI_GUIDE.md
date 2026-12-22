@@ -14,6 +14,7 @@ The user tests, writes the story and decides the design. The AI codes. Don't bui
 - `Consequences.html`: the built game. It needs the `data/` folder next to it. **Don't edit it**; edit src/ and run `python3 src/build.py`.
 - `data/`: the optimised models, ground textures and map, one script file each.
 - `src/mission1.js`: mission 1 (map, buildings, phone, story steps, driving, GPS).
+- `src/wanted.js`: pistol (50 ammo), witnesses and phone calls, police (1-3 stars), health, motel room, parking, saving.
 - `src/prologue.js`, `prologue.html`, `prologue.css`: the prologue.
 - `src/common.js`: model loading, car paint, planes, sounds.
 - `src/lib/`: three.js r128, loaders, the characters and the 100-NPC rig.
@@ -29,3 +30,8 @@ The user tests, writes the story and decides the design. The AI codes. Don't bui
 
 ## Check before handing over
 Build, open with no console errors, and play mission 1 from landing to "Mission Passed" (tools/playtest_mission1.js).
+
+## Wanted system (agreed with the user)
+- Shoot someone: 1 star. Kill: 2. Three or more kills, or hurting police: 3.
+- Stars come when a witness (on foot or in a car) finishes a phone call, or at once if police see it. Stop the caller and you get away with it.
+- Gun shops are NOT built yet. Plan: only certain gas stations sell guns for money.

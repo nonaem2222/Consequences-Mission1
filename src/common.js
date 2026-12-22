@@ -30,7 +30,7 @@ const ASSET=(function(){
   }
   /* returns a group at once; the model appears in it when loaded. Front of the car is -z. */
   function car(hex,name){
-    const g=new THREE.Group();
+    const g=new THREE.Group(); g.userData.hex=hex;
     load(name||'car').then(src=>{ const m=fit(src,6.1,'max',-Math.PI/2);
       m.traverse(o=>{ if(o.isMesh) o.material=new THREE.MeshLambertMaterial({map:paintMap(o.material.map,hex)}); }); g.add(m); });
     return g;
@@ -91,6 +91,7 @@ const SFX=(function(){
     ding(){ tone('sine',880,878,0.18,0.25); tone('sine',1320,1318,0.3,0.25,0.13); },
     buzz(){ tone('square',150,148,0.22,0.12); tone('square',150,148,0.22,0.12,0.32); },
     tap(){ tone('sine',600,500,0.05,0.12); },
+    shot(v){ const k=v||1; hiss(3200,0.12,0.9*k); tone('square',170,45,0.14,0.5*k); },
     cash(){ hiss(5000,0.08,0.2,0,'highpass'); tone('sine',1500,1498,0.25,0.18,0.06); },
     siren(){ for(let i=0;i<3;i++){ tone('triangle',620,1150,0.42,0.16,i*0.84); tone('triangle',1150,620,0.42,0.16,i*0.84+0.42); } },
     step(){ hiss(350,0.05,0.12); }

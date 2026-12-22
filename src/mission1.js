@@ -66,7 +66,8 @@ const lots=[], cells=new Map(), CELL=40, key=(x,z)=>Math.floor(x/CELL)+','+Math.
 })();
 const CH=180, chunks=new Map();
 function addSolid(x,z,hw,hd){ const s={x,z,hw,hd}; for(let i=Math.floor((x-hw)/CELL);i<=Math.floor((x+hw)/CELL);i++) for(let j=Math.floor((z-hd)/CELL);j<=Math.floor((z+hd)/CELL);j++){const k=i+','+j; if(!cells.has(k))cells.set(k,[]); cells.get(k).push(s);} }
-const hit=(x,z,r)=>{const l=cells.get(key(x,z)); if(l) for(const s of l) if(Math.abs(x-s.x)<s.hw+r&&Math.abs(z-s.z)<s.hd+r) return true; return wet(x,z)&&!segs.some(s=>dist2(x,z,s)<s.w/2+1)};   // roads over water are bridges
+const hit=(x,z,r)=>{const l=cells.get(key(x,z)); if(l) for(const s of l) if(Math.abs(x-s.x)<s.hw+r&&Math.abs(z-s.z)<s.hd+r) return true; if(x>7000) return Math.abs(x-8000)>3.6||Math.abs(z-8000)>3.1||(x<7998.6&&z<7999.4);
+  return wet(x,z)&&!segs.some(s=>dist2(x,z,s)<s.w/2+1)};   // roads over water are bridges
 const geoOf=(name,size)=>ASSET.load(name).then(src=>{ const f=ASSET.fit(src,size,'max',0); f.updateMatrixWorld(true); let mesh; f.traverse(o=>{if(o.isMesh)mesh=o}); const g=mesh.geometry.clone().applyMatrix4(mesh.matrixWorld); g.computeBoundingSphere(); return {g,m:mesh.material,size:f.userData.size}; });
 const buildingsReady=Promise.all(Object.entries(KIND).map(([k,size])=>Promise.all([geoOf(k,size),geoOf(k+'_far',size)]).then(([near,far])=>{
   const by=new Map(); for(const l of lots){ if(l.kind!==k) continue; const c=Math.floor(l.x/CH)+','+Math.floor(l.z/CH); if(!by.has(c))by.set(c,[]); by.get(c).push(l);
@@ -182,7 +183,7 @@ function photo(){ /* picture of your own plane for the listing */
   const p=myPlane.clone(); p.position.set(0,0,0); p.rotation.set(0,0,0); p.visible=true; s.add(p);
   const c=new THREE.PerspectiveCamera(35,1.6,0.5,200); c.position.set(-12,6,-15); c.lookAt(0,1.6,0);
   const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(384,240); r.render(s,c); const u=r.domElement.toDataURL('image/jpeg'); r.dispose(); r.forceContextLoss(); return u; }
-function openPhone(v){ phoneOpen=v; phoneEl.classList.toggle('up',v); if(v){ SFX.tap(); draw(); for(const k in K) K[k]=0; } }
+function openPhone(v){ if(v&&document.exitPointerLock) document.exitPointerLock(); phoneOpen=v; phoneEl.classList.toggle('up',v); if(v){ SFX.tap(); draw(); for(const k in K) K[k]=0; } }
 function draw(){
   const bar='<div class="bar"><span>4:12 PM</span><span>▮▮▮ 37%</span></div>';
   scr.style.background=page==='home'?'linear-gradient(160deg,#214b63,#7a4a63 60%,#c9864a)':'#f2f3f5'; scr.style.color=page==='home'?'#fff':'#111';
@@ -217,7 +218,8 @@ addEventListener('keydown',e=>{ if(['Space','Tab'].includes(e.code)) e.preventDe
   if((e.code==='KeyP'||e.code==='Tab')&&mode!=='plane'){ page=listed?'msgs':'home'; openPhone(!phoneOpen); }
   if(e.code==='Escape') openPhone(false);
   if(e.code==='KeyH'&&mode==='car') SFX.horn();
-  if(e.code==='KeyE') use();
+  if(e.code==='KeyE'&&!down) use();
+  if(e.code==='KeyQ') drawGun();
   if(e.code==='KeyG') gps();
   if(e.code==='Digit1'||e.code==='Digit2') choice=e.code; });
 addEventListener('keyup',e=>{K[e.code]=0}); addEventListener('blur',()=>{for(const k in K)K[k]=0});
@@ -228,16 +230,22 @@ function setRoute(){ SFX.ding(); path=route(ride.position.x,ride.position.z,mote
 
 function getIn(g){ ride=g; head=g.rotation.y; mode='car'; me.g.visible=false; spd=0; crank=2.0; openPhone(false); SFX.door(); SFX.start(); }
 function use(){
+  if(mode==='foot'&&!phoneOpen&&useMotel()) return;
   if(mode==='car'){ if(Math.abs(spd)>4) return; SFX.door(); onFoot(ride.position.x-Math.cos(head)*2.8,ride.position.z+Math.sin(head)*2.8); gpsEl.style.display='none'; gpsOn=false;
+    if(ride!==openCar||step==='end'||step==='walkin'){ if(Math.hypot(ride.position.x-PARK.x,ride.position.z-PARK.z)<5.5) parkCar(ride); }
     if(step==='drive'&&near(motelDoor,45)) go('walkin','Walk to the *motel* door and press *E*.'); return; }
   if(mode!=='foot'||phoneOpen) return;
   if(step==='sell'&&near(myPlane.position,9)){ page='market'; openPhone(true); return; }
   if(step==='walkin'&&near(motelDoor,6)){ go('pay','Press *1* to pay *$60* for a room.','Tere: "Sixty a night. Cash. No names."'); return; }
   const early=['sell','wait','landing','walk','ask','price','sold','leave','police','point','away','hey','reply'].includes(step);
   let best=null, bd=5.2; for(const g of [openCar,...traffic.map(t=>t.g),...left]){ const d=g.position.distanceTo(me.g.position); if(g.visible&&d<bd){bd=d;best=g;} }
-  if(!best) return; if(early){ lineEl.textContent='Not yet.'; return; }
-  const t=traffic.find(t=>t.g===best); if(t){ const g=ASSET.car(COLORS[Math.random()*7|0],'car_far'); scene.add(g); t.g=g; t.s=null; }
-  const i=left.indexOf(best); if(i>-1) left.splice(i,1); if(ride&&ride!==best&&ride!==openCar) left.push(ride); if(left.length>5) scene.remove(left.shift());
+  if(!best) return; armed=false; if(early){ lineEl.textContent='Not yet.'; return; }
+  const t=traffic.find(t=>t.g===best); if(t){ const c=callers.find(c=>c.who===t); if(c) endCall(c);
+    const driver=t.dead?null:{p:make(best.position.x+Math.cos(best.rotation.y)*2.6,best.position.z-Math.sin(best.rotation.y)*2.6,look('mako',0x6a5a3a,0x2b3550)),busy:false,sp:1.6,side:1};
+    const g=ASSET.car(COLORS[Math.random()*7|0],'car_far'); scene.add(g); t.g=g; t.s=null; revive(t);
+    if(driver){ extras.push(driver); if(extras.length>6){ const x=extras.shift(), xc=callers.find(c=>c.who===x); if(xc) endCall(xc); scene.remove(x.p.g); }
+      face(driver.p,me.g.position); if(stars) setStars(1); else if(Math.random()<0.75) startCall(driver,1); crime(1,best.position.clone(),0.5,driver); } }
+  const i=left.indexOf(best); if(i>-1) left.splice(i,1); if(ride&&ride!==best&&ride!==openCar&&ride!==parked) left.push(ride); if(left.length>5) scene.remove(left.shift()); if(best===parked) parked=null;
   getIn(best);
   if(step==='take') go('gps','Press *G* and ask the *GPS* for a motel.','');
 }
@@ -246,6 +254,7 @@ function makePolice(){ const g=ASSET.car(0x23252b); const bar=(x,c)=>{const b=ne
 const strip={x:F[0],z:F[1]};
 
 function story(dt){
+  if(down) return;
   const k=choice; choice=''; const p=me.g.position;
   if(k==='Digit1'&&gpsOn&&!path) setRoute();
   if(step==='sell'&&listed){ go('wait','Wait for a *buyer*.','Listing posted.'); }
@@ -273,7 +282,7 @@ function story(dt){
   else if(step==='reply'&&k){ go('take','Take the *open car* by the road. Press *E*.','You: "You too. Thank you."'); }
   else if(step==='drive'&&mode==='car'&&near(motelDoor,30)) objective(objEl,'Stop and press *E* to get out.');
   else if(step==='walkin'&&near(motelDoor,6)) objective(objEl,'Press *E* to ask for a *room*.');
-  else if(step==='pay'&&k){ pay(-60); go('end','','Home, for now.'); doneEl.style.display='grid'; doneEl.innerHTML='<big>MISSION PASSED</big><div>Room at Tere\'s. $'+money+' left.</div><div><button onclick="this.closest(\'#done\').style.display=\'none\'">Free roam</button><button onclick="location.reload()">Replay mission 1</button></div>'; }
+  else if(step==='pay'&&k){ pay(-60); go('room','Go to your *room*. Press *E* at the motel *door*.','Tere hands you a key.'); }
   if(step==='away'||step==='hey'||step==='reply'||step==='take'){ if(cop&&step==='take'){ if(walk(cop,police.position,dt,2.2)){ cop.g.visible=false; police.position.x-=10*dt; police.rotation.y=Math.PI/2; if(police.position.x<F[0]-200) police.visible=false; } } }
 }
 
@@ -284,7 +293,7 @@ let stepT=0, skidT=0;
 function touches(g,x,z,f){ const ax=-Math.sin(g.rotation.y), az=-Math.cos(g.rotation.y);
   return [-2.2,0,2.2].some(k=>{ const dx=x+f[0]*k-g.position.x, dz=z+f[1]*k-g.position.z; return Math.abs(dx*ax+dz*az)<2.9&&Math.abs(dx*az-dz*ax)<1.9; }); }
 function control(dt){
-  const lock=phoneOpen||step==='hey';
+  const lock=phoneOpen||step==='hey'||down>0;
   const turn=lock?0:(K.KeyA||K.ArrowLeft?1:0)-(K.KeyD||K.ArrowRight?1:0), gas=lock?0:(K.KeyW||K.ArrowUp?1:0), brk=lock?0:(K.KeyS||K.ArrowDown?1:0);
   if(mode==='plane'){
     const p=myPlane.position, air=p.y>0.01; head+=turn*dt*0.55; spd=Math.max(air?26:0,Math.min(60,spd+(gas*12-brk*16-(air?0:10))*dt));
@@ -298,8 +307,10 @@ function control(dt){
   }
   AIR.set(60,0);
   if(mode==='foot'){
-    head+=turn*dt*2.4; const f=fwd(), v=(gas-brk)*(K.ShiftLeft||K.ShiftRight?7:3.2)*dt, m=me.g.position;
-    if(v){ if(!hit(m.x+f[0]*v,m.z,0.4)) m.x+=f[0]*v; if(!hit(m.x,m.z+f[1]*v,0.4)) m.z+=f[1]*v; me.g.rotation.y=head+Math.PI; if((stepT+=Math.abs(v))>1.4){stepT=0; SFX.step();} }
+    const mouse=document.pointerLockElement===renderer.domElement; if(!mouse) head+=turn*dt*2.4; const f=fwd(), v=(gas-brk)*(K.ShiftLeft||K.ShiftRight?7:3.2)*dt, m=me.g.position;
+    if(mouse&&turn&&!down){ const s=turn*3*dt; if(!hit(m.x+f[1]*s,m.z,0.4)) m.x+=f[1]*s; if(!hit(m.x,m.z-f[0]*s,0.4)) m.z-=f[0]*s; }
+    me.g.rotation.y=head+Math.PI;
+    if(v){ if(!hit(m.x+f[0]*v,m.z,0.4)) m.x+=f[0]*v; if(!hit(m.x,m.z+f[1]*v,0.4)) m.z+=f[1]*v; if((stepT+=Math.abs(v))>1.4){stepT=0; SFX.step();} }
     DRIVE.set(40,0); speedEl.textContent=''; return m;
   }
   /* car */
@@ -326,15 +337,16 @@ function spawn(t,o){ const look=new THREE.Vector3(); camera.getWorldDirection(lo
     if(d<380&&(d>230||(behind&&d>90))&&!traffic.some(q=>q!==t&&q.s&&Math.hypot(q.g.position.x-a[0],q.g.position.z-a[1])<16)){ t.fresh=true; return true; } }
   t.s=null; return false; }
 function world(o,dt){
-  for(const t of traffic){ if(!t.s||Math.hypot(t.g.position.x-o.x,t.g.position.z-o.z)>380){ if(!spawn(t,o)){t.g.visible=false; t.s=null; continue;} }
+  for(const t of traffic){ if(!t.s||Math.hypot(t.g.position.x-o.x,t.g.position.z-o.z)>380){ revive(t); const c=callers.find(c=>c.who===t); if(c) endCall(c); if(!spawn(t,o)){t.g.visible=false; t.s=null; continue;} }
+    if(t.busy||t.dead){ t.g.visible=true; continue; }
     t.g.visible=true; const a=pos(t,t.s.w/4), nose=[t.s.ux*t.dir,t.s.uz*t.dir];
     const stop=mode!=='plane'&&[mode==='car'?ride.position:me.g.position,...traffic.map(q=>q!==t&&q.dir===t.dir&&q.g.position)].some(q=>{if(!q)return false; const dx=q.x-a[0],dz=q.z-a[1],ah=dx*nose[0]+dz*nose[1]; return ah>1&&ah<12&&Math.abs(dx*nose[1]-dz*nose[0])<2.5;});
     if(!stop) move(t,t.sp,dt); const b=pos(t,t.s.w/4), yaw=Math.atan2(-t.s.ux*t.dir,-t.s.uz*t.dir), g=t.g;
     if(t.fresh){ t.fresh=false; g.position.set(b[0],0,b[1]); g.rotation.y=yaw; }
     else { const dx=b[0]-g.position.x, dz=b[1]-g.position.z, L=Math.hypot(dx,dz), k=L>0?Math.min(1,t.sp*1.6*dt/L):0; g.position.x+=dx*k; g.position.z+=dz*k;
       g.rotation.y+=Math.atan2(Math.sin(yaw-g.rotation.y),Math.cos(yaw-g.rotation.y))*Math.min(1,dt*5); } }
-  for(const q of peds){ const g=q.p.g; if(!q.s||Math.hypot(g.position.x-o.x,g.position.z-o.z)>170){ if(!place(q,o.x,o.z)){g.visible=false; continue;} q.k=Math.max(0,Math.min(q.s.L,along(o.x,o.z,q.s)+(Math.random()-0.5)*140)); }
-    g.visible=true; move(q,q.sp,dt); const b=pos(q,q.s.w/2+2.4); g.position.set(b[0],0,b[1]); g.rotation.y=Math.atan2(q.s.ux*q.dir,q.s.uz*q.dir); }
+  for(const q of peds){ const g=q.p.g; if(!q.s||Math.hypot(g.position.x-o.x,g.position.z-o.z)>170){ revive(q); if(!place(q,o.x,o.z)){g.visible=false; continue;} q.k=Math.max(0,Math.min(q.s.L,along(o.x,o.z,q.s)+(Math.random()-0.5)*140)); }
+    g.visible=true; if(q.busy||q.dead) continue; move(q,q.sp*(q.scared>0?3.2:1),dt); const b=pos(q,q.s.w/2+2.4); g.position.set(b[0],0,b[1]); g.rotation.y=Math.atan2(q.s.ux*q.dir,q.s.uz*q.dir); }
 }
 
 /* ================= minimap + GPS arrow ================= */
@@ -367,7 +379,7 @@ function guide(dt){
 
 /* ================= main loop ================= */
 let last=performance.now(), ready=false; const camAt=new THREE.Vector3(); let snap=true;
-const KEYS={plane:'W/S throttle · A/D steer<br>Space climb · Shift descend',foot:'W/S walk · A/D turn · Shift run<br>E use · P phone · M map',car:'W gas · S brake/reverse · A/D steer<br>Space handbrake · H horn · G GPS · E get out'};
+const KEYS={plane:'W/S throttle · A/D steer<br>Space climb · Shift descend',foot:'W/S walk · A/D turn · Shift run · E use<br>Click: mouse look · Q pistol · left click fire<br>P phone · M map',car:'W gas · S brake/reverse · A/D steer<br>Space handbrake · H horn · G GPS · E get out'};
 function frame(dt){
   T+=dt; story(dt); const o=control(dt); world(o,dt); guide(dt);
   if(step==='landing'){ hisPlane.userData.prop.rotation.z+=20*dt; OTHER.set(75,0.02+0.08*Math.min(1,T/9)); } else if(step==='leave'&&!andres.g.visible) OTHER.set(50+T*14,0.09); else OTHER.set(60,0);
@@ -377,13 +389,16 @@ function frame(dt){
   const want=V3(o.x-f[0]*d,o.z-f[1]*d,o.y+h);
   if(mode==='foot') for(let i=0;i<8&&hit(want.x,want.z,0.3);i++){ want.x+=(o.x-want.x)*0.2; want.z+=(o.z-want.z)*0.2; want.y+=0.25; }
   if(mode==='foot'&&myPlane.visible&&Math.hypot(want.x-myPlane.position.x,want.z-myPlane.position.z)<7) want.y=Math.max(want.y,6.5);   // look over the wings
-  if(snap){ camera.position.copy(want); snap=false; } else camera.position.lerp(want,1-Math.exp(-dt*(mode==='plane'?20:9)));
-  if(step==='leave'&&andres&&!andres.g.visible) camera.lookAt(myPlane.position.x,myPlane.position.y+2,myPlane.position.z); else camera.lookAt(o.x+f[0]*4,o.y+1.4,o.z+f[1]*4);
+  if(armed){ want.set(o.x-f[0]*3.4-f[1]*0.9,2.3-pitch,o.z-f[1]*3.4+f[0]*0.9); }
+  if(inRoom) want.set(Math.max(7996.6,Math.min(8003.4,o.x-f[0]*3)),2.9,Math.max(7997,Math.min(8003,o.z-f[1]*3)));
+  if(snap||armed){ camera.position.copy(want); snap=false; } else camera.position.lerp(want,1-Math.exp(-dt*(mode==='plane'?20:9)));
+  if(step==='leave'&&andres&&!andres.g.visible) camera.lookAt(myPlane.position.x,myPlane.position.y+2,myPlane.position.z); else if(armed) camera.lookAt(camera.position.x+f[0]*10,camera.position.y+pitch*10-0.6,camera.position.z+f[1]*10); else camera.lookAt(o.x+f[0]*(inRoom?1:4),o.y+1.4,o.z+f[1]*(inRoom?1:4));
+  camera.updateMatrixWorld(); wantedUpdate(dt,o);
   cull(o); if(!window.__norender){ radar(o); renderer.render(scene,camera); }
 }
 function loop(now){ requestAnimationFrame(loop); const dt=Math.min(0.05,Math.max(0,(now-last)/1000)); last=now; if(ready) frame(dt); }
 Promise.all([buildingsReady,ASSET.load('player'),ASSET.load('andres'),ASSET.load('car'),ASSET.load('car_far'),ASSET.load('prop'),ASSET.load('motel'),new Promise(r=>MAPIMG.complete?r():MAPIMG.onload=r)]).then(()=>setTimeout(()=>{
-  shot=photo(); loadEl.style.display='none'; ready=true; },300));
+  shot=photo(); loadEl.style.display='none'; ready=true;
+  const car=store.get('car'); if(car){ parked=ASSET.car(car.hex); parked.position.copy(PARK); parked.rotation.y=car.yaw; scene.add(parked); }
+  if(location.hash==='#free'){ const s=store.get('game')||{}; money=0; pay(s.money||0); ammo=s.ammo===undefined?AMMO_START:s.ammo; myPlane.visible=false; go('end','','Tere No-Tell Motel.'); onFoot(motelDoor.x,motelDoor.z); enterRoom(); } },300));
 requestAnimationFrame(loop);
-/* for automated testing */
-window.__m1={traffic,touches,frame,get step(){return step},get mode(){return mode},get money(){return money},get ready(){return ready},K,me,myPlane,openCar,motelDoor,F,M,get path(){return path},get head(){return head},set head(v){head=v},get ride(){return ride},route,roadSpot,press(c){dispatchEvent(new KeyboardEvent('keydown',{code:c}));dispatchEvent(new KeyboardEvent('keyup',{code:c}))}};
