@@ -19,4 +19,8 @@ parts = {'CSS': read('prologue.css'), 'PROLOGUE_DOM': read('prologue.html'), 'LI
          'COMMON': read('common.js'), 'PROLOGUE': read('prologue.js'), 'MISSION1': read('mission1.js') + read('wanted.js')}
 html = re.sub(r'\{\{(\w+)\}\}', lambda m: parts[m.group(1)], read('shell.html'))
 (root / 'Consequences.html').write_text(html, encoding='utf-8')
+import sys
+if len(sys.argv) > 1:    # python3 src/build.py 2  ->  Consequences2.html, one self-contained file
+    one = re.sub(r'<script src="(data/[^"]+)"></script>', lambda m: '<script>%s</script>' % (root / m[1]).read_text(), html)
+    (root / ('Consequences%s.html' % sys.argv[1])).write_text(one, encoding='utf-8')
 print('built Consequences.html', round(len(html) / 1e6, 1), 'MB')

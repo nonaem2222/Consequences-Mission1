@@ -35,3 +35,6 @@ Build, open with no console errors, and play mission 1 from landing to "Mission 
 - Shoot someone: 1 star. Kill: 2. Three or more kills, or hurting police: 3.
 - Stars come when a witness (on foot or in a car) finishes a phone call, or at once if police see it. Stop the caller and you get away with it.
 - Gun shops are NOT built yet. Plan: only certain gas stations sell guns for money.
+
+## Releases (user's rule, with their consent to push)
+- Every update goes to GitHub (nonaem2222/Consequences-Mission1) as a **new** file: Consequences1.html, Consequences2.html, ... Run `python3 src/build.py N` with the next number. Never overwrite an older one.
