@@ -1,10 +1,16 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Consequences</title>
 <style>{{CSS}}
-#menu{position:fixed;inset:0;z-index:100;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(#3a2b20,#0b0806);color:#fff;font:16px system-ui}
-#menu h1{font:64px Impact,system-ui;letter-spacing:3px;margin:0 0 10px;color:#e8b339}
-#menu button{font-size:20px;width:280px;padding:14px}</style></head><body>
-<div id="menu"><h1>CONSEQUENCES</h1><button data-go="prologue">Prologue · The job</button><button data-go="mission1">Mission 1 · Make an Offer</button><button data-go="mission2">Mission 2 · Brunch</button><button data-go="free" hidden>Free roam · Tere's motel</button><div>Click a chapter. Sound starts after your first click or key.</div></div>
+#menu{position:fixed;inset:0;z-index:100;display:none;overflow:auto;background:radial-gradient(#3a2b20,#0b0806);color:#fff;font:16px system-ui;text-align:center}
+#menu h1{font:64px Impact,system-ui;letter-spacing:3px;margin:8vh 0 20px;color:#e8b339}
+.panel button{display:block;font-size:19px;width:min(360px,86vw);padding:12px;margin:8px auto;cursor:pointer}
+.panel label{display:flex;justify-content:space-between;gap:16px;width:min(360px,86vw);margin:10px auto}
+.panel .binds{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 18px;width:min(540px,90vw);margin:0 auto}
+.panel .binds div{display:flex;justify-content:space-between;align-items:center}
+.panel .binds button{width:110px;font-size:14px;padding:4px;margin:0}
+body.nosubs #line,body.nosubs #sub{display:none}
+</style></head><body>
+<div id="menu"><h1>CONSEQUENCES</h1><div class="panel"></div></div>
 <div id="pro-dom" hidden>{{PROLOGUE_DOM}}</div>
 {{LIBS}}
 {{DATA}}
@@ -13,11 +19,16 @@
 <script type="text/plain" id="src-mission1">{{MISSION1}}</script>
 <script>
 (function(){
-  const which=location.hash.slice(1), menu=document.getElementById('menu');
-  let passed=false; try{ passed=!!localStorage.getItem('consq_passed'); }catch(e){}
-  if(passed) menu.querySelector('[data-go="free"]').hidden=false;
-  if(which!=='prologue'&&which!=='mission1'&&which!=='mission2'&&which!=='free'){ menu.style.display='flex';
-    menu.onclick=e=>{ const g=e.target.dataset&&e.target.dataset.go; if(g){ location.hash=g; location.reload(); } }; return; }
+  const which=location.hash.slice(1), menu=document.getElementById('menu'), box=menu.querySelector('.panel');
+  const go=h=>{ location.hash=h; location.reload(); };
+  const list=(title,items)=>{ box.innerHTML=(title?'<h2>'+title+'</h2>':''); items.forEach(([text,fn,off])=>{ const b=document.createElement('button'); b.textContent=text; b.disabled=!!off; b.onclick=fn; box.appendChild(b); }); };
+  const fresh=()=>{ SAVED.forEach(k=>LS.del(k)); go('prologue'); };
+  function main(){ list('',[
+    ['New game',()=>{ if(!LS.get('passed')) return fresh(); list('Start over? Your save slots are kept.',[['Yes, new game',fresh],['Back',main]]); }],
+    ['Load game',load],['Settings',()=>settingsUI(box,main)]]); }
+  function load(){ list('Load game',[['Continue (autosave)',()=>go('free'),!LS.get('passed')],...[1,2,3].map(i=>[slotText(i),()=>loadSlot(i),!LS.get('slot'+i)]),['Chapter select',chapters],['Back',main]]); }
+  function chapters(){ list('Chapter select',[['Prologue · The job',()=>go('prologue')],['Mission 1 · Make an Offer',()=>go('mission1')],['Mission 2 · Brunch',()=>go('mission2')],['Back',load]]); }
+  if(!['prologue','mission1','mission2','free'].includes(which)){ menu.style.display='block'; main(); return; }
   if(which==='prologue') document.getElementById('pro-dom').hidden=false;
   const s=document.createElement('script'); s.textContent=document.getElementById('src-'+(which==='prologue'?which:'mission1')).textContent; document.body.appendChild(s);
 })();

@@ -51,3 +51,9 @@ Build, open with no console errors, and play mission 1 from landing to "Mission 
 - Police (`chase` in `src/wanted.js`): up to 4 stars, faster cars, ramming, roadblocks from 3 stars, search at last seen position.
 - Open question: Andres uses the `mako` character model (as in the prologue), but Mako is a separate character in the story.
 
+
+## Menu, saves, markers, guns (release 4)
+- `src/game.js`: markers (`markerList`), pause menu with Brief, weapon wheel, aim assist, shot effects. New objectives should be a marker there, not a key press.
+- `src/common.js`: settings (`CFG`), key remapping (`ACTIONS`), save slots. `src/shell.html`: main menu.
+- Saving: walk into the blue marker by the motel bed (3 slots). Autosave holds progress between missions, not mid-mission.
+- Target feel (the user's words): GTA San Andreas, with GTA V style guns.

@@ -219,16 +219,17 @@ function reset(){ mode='plane'; me.g.visible=false; myPlane.position.set(F[0]-43
 reset(); go('land','Land the *yellow plane* on the *field*.','You got away. No money, no name. The tank is almost empty.');
 
 const DRIVE=SFX.motor(), AIR=SFX.motor(), OTHER=SFX.motor();
-addEventListener('keydown',e=>{ if(['Space','Tab'].includes(e.code)) e.preventDefault(); K[e.code]=1; if(e.repeat) return;
+addEventListener('keydown',e=>{ if(['Space','Tab'].includes(e.code)) e.preventDefault(); if(paused) return; K[e.code]=1; if(e.repeat) return;
   if(e.code==='KeyM') big=!big;
   if((e.code==='KeyP'||e.code==='Tab')&&mode!=='plane'){ page=listed?'msgs':'home'; openPhone(!phoneOpen); }
   if(e.code==='Escape') openPhone(false);
   if(e.code==='KeyH'&&mode==='car') SFX.horn();
   if(e.code==='KeyE'&&!down) use();
-  if(e.code==='KeyQ') drawGun();
+  if(e.code==='KeyQ') wheelKey(true);
+  if(e.code==='KeyR') reload();
   if(e.code==='KeyG') gps();
   if(e.code==='Digit1'||e.code==='Digit2') choice=e.code; });
-addEventListener('keyup',e=>{K[e.code]=0}); addEventListener('blur',()=>{for(const k in K)K[k]=0});
+addEventListener('keyup',e=>{K[e.code]=0; if(e.code==='KeyQ') wheelKey(false);}); addEventListener('blur',()=>{for(const k in K)K[k]=0});
 
 function gps(){ if(mode!=='car') return; SFX.tap(); gpsOn=true; gpsEl.style.display='block';
   if(!path){ gpsEl.innerHTML='<div style="font-size:12px;opacity:.7">GPS · where to?</div><button id="gmotel">1 · '+target().name+'</button>'; gpsEl.style.pointerEvents='auto'; document.getElementById('gmotel').onclick=setRoute; } }
@@ -365,7 +366,7 @@ function radar(o){
   mg.drawImage(img,0,0,1988,1864);
   if(path){ mg.strokeStyle='#b44cff'; mg.lineWidth=(big?7:6)/sc; mg.lineJoin=mg.lineCap='round'; mg.beginPath(); path.forEach((q,i)=>mg[i?'lineTo':'moveTo'](u(q[0]),v(q[1]))); mg.stroke(); }
   const dot=(x,z,c)=>{mg.fillStyle=c; mg.beginPath(); mg.arc(u(x),v(z),6/sc,0,7); mg.fill();};
-  if(step==='sell') dot(myPlane.position.x,myPlane.position.z,'#5ee06a'); if(step==='take') dot(openCar.position.x,openCar.position.z,'#5ee06a'); if(path) dot(target().x,target().z,'#5ee06a'); if(m2==='drive') dot(dDoor.x,dDoor.z,'#5ee06a'); units.forEach(u=>{ if(!u.dead) dot(u.car.position.x,u.car.position.z,Math.floor(performance.now()/250)%2?'#ff3030':'#3060ff'); }); if(step==='room') dot(doorOut.x,doorOut.z,'#5ee06a'); if(step==='land') dot(F[0],F[1],'#5ee06a');
+  if(step==='sell') dot(myPlane.position.x,myPlane.position.z,'#5ee06a'); if(step==='take') dot(openCar.position.x,openCar.position.z,'#5ee06a'); if(path) dot(target().x,target().z,'#5ee06a'); if(m2==='drive') dot(dDoor.x,dDoor.z,'#5ee06a'); markerBlips(dot); units.forEach(u=>{ if(!u.dead) dot(u.car.position.x,u.car.position.z,Math.floor(performance.now()/250)%2?'#ff3030':'#3060ff'); }); if(step==='room') dot(doorOut.x,doorOut.z,'#5ee06a'); if(step==='land') dot(F[0],F[1],'#5ee06a');
   mg.translate(u(o.x),v(o.z)); mg.rotate(-head); mg.fillStyle='#fff'; mg.strokeStyle='#000'; mg.lineWidth=2/sc; mg.beginPath(); mg.moveTo(0,-10/sc); mg.lineTo(7/sc,8/sc); mg.lineTo(-7/sc,8/sc); mg.closePath(); mg.fill(); mg.stroke();
 }
 let reT=0;
@@ -386,7 +387,7 @@ function guide(dt){
 
 /* ================= main loop ================= */
 let last=performance.now(), ready=false; const camAt=new THREE.Vector3(); let snap=true;
-const KEYS={plane:'W/S throttle · A/D steer<br>Space climb · Shift descend',foot:'W/S walk · A/D turn · Shift run · E use<br>Click: mouse look · Q pistol · left click fire<br>P phone · M map',car:'W gas · S brake/reverse · A/D steer<br>Space handbrake · H horn · G GPS · C look back · E get out'};
+const KEYS={plane:'W/S throttle · A/D steer<br>Space climb · Shift descend',foot:'W/S walk · A/D turn · Shift run · E use<br>Click: mouse look · right click aim · left click fire<br>Q weapon (hold: wheel) · R reload · P phone · M map · Esc menu',car:'W gas · S brake/reverse · A/D steer<br>Space handbrake · H horn · G GPS · C look back · E get out'};
 function frame(dt){
   if(m2Cine(dt)) return;
   T+=dt; story(dt); const o=control(dt); world(o,dt); guide(dt);
@@ -397,18 +398,18 @@ function frame(dt){
   const want=V3(o.x-f[0]*d,o.z-f[1]*d,o.y+h);
   if(mode==='foot') for(let i=0;i<8&&hit(want.x,want.z,0.3);i++){ want.x+=(o.x-want.x)*0.2; want.z+=(o.z-want.z)*0.2; want.y+=0.25; }
   if(mode==='foot'&&myPlane.visible&&Math.hypot(want.x-myPlane.position.x,want.z-myPlane.position.z)<7) want.y=Math.max(want.y,6.5);   // look over the wings
-  if(armed){ want.set(o.x-f[0]*3.4-f[1]*0.9,2.3-pitch,o.z-f[1]*3.4+f[0]*0.9); }
+  if(armed){ const b=aiming?1.9:3.4, s=aiming?0.75:0.9; want.set(o.x-f[0]*b-f[1]*s,(aiming?1.95:2.3)-pitch,o.z-f[1]*b+f[0]*s); }
   if(inRoom){ const [cx,cz]=rl(o.x-f[0]*2.4,o.z-f[1]*2.4); want.copy(rw(Math.max(-77,Math.min(73,cx)),Math.max(-90,Math.min(89,cz)),2.5)); }
   if(dinerIn&&mode==='foot'){ const [cx,cz]=DI.l(o.x-f[0]*3,o.z-f[1]*3); want.copy(DI.w(Math.max(-76,Math.min(76,cx)),Math.max(-84,Math.min(71,cz)),2.7)); camera.position.copy(want); }
-  const fov=inRoom||dinerIn?74:62; if(camera.fov!==fov){ camera.fov=fov; camera.near=fov>62?0.2:0.5; camera.updateProjectionMatrix(); }
+  const fov=aiming?46:inRoom||dinerIn?74:62; if(camera.fov!==fov){ camera.fov=fov; camera.near=fov>62?0.2:0.5; camera.updateProjectionMatrix(); }
   if(snap||armed||inRoom||dinerIn){ camera.position.copy(want); snap=false; } else camera.position.lerp(want,1-Math.exp(-dt*(mode==='plane'?20:9)));
   if(step==='leave'&&andres&&!andres.g.visible) camera.lookAt(myPlane.position.x,myPlane.position.y+2,myPlane.position.z); else if(armed) camera.lookAt(camera.position.x+f[0]*10,camera.position.y+pitch*10-0.6,camera.position.z+f[1]*10); else camera.lookAt(o.x+f[0]*(inRoom?0.6:4),o.y+(inRoom?1.3:1.4),o.z+f[1]*(inRoom?0.6:4));
   if(mode==='car'&&K.KeyC){ camera.position.set(o.x+f[0]*9,4,o.z+f[1]*9); camera.lookAt(o.x-f[0]*6,1.4,o.z-f[1]*6); }
   if(sitting){ camera.position.copy(DI.w(20,4,2.1)); camera.lookAt(DI.w(69,2,1.25)); snap=true; }
-  camera.updateMatrixWorld(); wantedUpdate(dt,o); m2Update(dt,o);
+  camera.updateMatrixWorld(); wantedUpdate(dt,o); m2Update(dt,o); gameUpdate(dt,o);
   cull(o); if(!window.__norender){ radar(o); renderer.render(scene,camera); }
 }
-function loop(now){ requestAnimationFrame(loop); const dt=Math.min(0.05,Math.max(0,(now-last)/1000)); last=now; if(ready) frame(dt); }
+function loop(now){ requestAnimationFrame(loop); const dt=Math.min(0.05,Math.max(0,(now-last)/1000)); last=now; if(ready&&!paused) frame(wheelOpen?dt*0.2:dt); }
 Promise.all([buildingsReady,ASSET.load('player'),ASSET.load('andres'),ASSET.load('car'),ASSET.load('car_far'),ASSET.load('prop'),ASSET.load('motel'),ASSET.load('diner'),ASSET.load('roof'),ASSET.load('room'),ASSET.load('pistol'),new Promise(r=>MAPIMG.complete?r():MAPIMG.onload=r)]).then(()=>setTimeout(()=>{
   shot=photo(); loadEl.style.display='none'; ready=true;
   const car=store.get('car'); if(car){ parked=ASSET.car(car.hex); parked.position.copy(PARK); parked.rotation.y=car.yaw; scene.add(parked); }

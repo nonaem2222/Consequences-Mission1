@@ -57,9 +57,11 @@ function revive(w){ w.dead=false; w.busy=false; w.hp=undefined; if(w.p){ w.p.g.r
 
 /* ---- shooting ---- */
 const ray=new THREE.Ray();
+const MAG=12; let clip=MAG, reloading=0, aiming=false;
+function reload(){ if(!armed||reloading>0||clip>=Math.min(MAG,ammo)) return; reloading=1.2; SFX.tap(); }
 function shoot(){
-  if(!armed||mode!=='foot'||phoneOpen||down||shotT>0) return; if(!ammo){ SFX.tap(); lineEl.textContent='Out of ammo.'; return; }
-  ammo--; shotT=0.28; SFX.shot();
+  if(!armed||mode!=='foot'||phoneOpen||down||shotT>0||reloading>0||wheelOpen) return; if(!ammo){ SFX.tap(); lineEl.textContent='Out of ammo.'; return; } clip=Math.min(clip,ammo); if(!clip) return reload();
+  ammo--; clip--; shotT=aiming?0.22:0.28; SFX.shot();
   camera.getWorldDirection(ray.direction); ray.origin.copy(camera.position);
   let best=null, bd=90; const v=new THREE.Vector3();
   const person=(w,pos,cop)=>{ for(const y of [0.5,1.0,1.55]){ v.set(pos.x,y,pos.z); if(ray.distanceToPoint(v)<0.42){ const d=v.distanceTo(ray.origin); if(d<bd){bd=d;best={w,cop};} } } };
@@ -69,7 +71,10 @@ function shoot(){
   if(best&&!sees(me.g.position,pg(best.cop?{p:best.w.officer}:best.w).position,100)) best=null;
   /* everyone close hears it and runs or stops */
   people().forEach(w=>{ if(!w.dead&&w.p.g.visible&&w.p.g.position.distanceTo(me.g.position)<30) w.scared=6; });
+  const end=ray.origin.clone().addScaledVector(ray.direction,best?bd:40); gunFX(end,!!best);
+  if(!clip&&ammo) reload();
   if(!best) return;
+  setTimeout(()=>hitMark(best.w.dead),0);
   if(best.cop) hurt(Object.assign(best.w,{p:best.w.officer}),1,true); else hurt(best.w,1,false);
 }
 
@@ -210,13 +215,16 @@ function roomUpdate(dt){
 renderer.domElement.addEventListener('mousedown',e=>{ if(phoneOpen) return; const locked=document.pointerLockElement===renderer.domElement;
   if(!locked&&renderer.domElement.requestPointerLock){ const p=renderer.domElement.requestPointerLock(); if(p&&p.catch) p.catch(()=>{}); if(!armed) return; }
   if(e.button===0) shoot(); });
-addEventListener('mousemove',e=>{ if(document.pointerLockElement!==renderer.domElement||mode!=='foot') return; head-=e.movementX*0.0024; pitch=Math.max(-0.5,Math.min(0.5,pitch-e.movementY*0.0018)); });
+addEventListener('mousemove',e=>{ if(document.pointerLockElement!==renderer.domElement||mode!=='foot') return; if(wheelOpen) return; const k=CFG.sens*(aiming?0.6:1); head-=e.movementX*0.0024*k; pitch=Math.max(-0.5,Math.min(0.5,pitch-e.movementY*0.0018*k*(CFG.invert?-1:1))); });
 addEventListener('contextmenu',e=>e.preventDefault());
-function drawGun(){ if(mode!=='foot'||inRoom||down) return; armed=!armed; SFX.tap(); }
+function drawGun(v){ if(mode!=='foot'||inRoom||down) return; armed=v===undefined?!armed:v; reloading=0; SFX.tap(); }
+addEventListener('mousedown',e=>{ if(e.button===2&&mode==='foot'&&!phoneOpen&&!inRoom&&!down&&!paused){ if(!armed) drawGun(true); aiming=true; aimAssist(); } });
+addEventListener('mouseup',e=>{ if(e.button===2) aiming=false; });
+addEventListener('blur',()=>{ aiming=false; });
 
 /* ---- every frame ---- */
 function wantedUpdate(dt,o){
-  roomUpdate(dt); shotT-=dt; hurtT+=dt; if(hurtT>5&&!down) hp=Math.min(100,hp+4*dt); pain.style.opacity=Math.max(0,pain.style.opacity-dt*1.5);
+  roomUpdate(dt); shotT-=dt; if(reloading>0&&(reloading-=dt)<=0){ clip=Math.min(MAG,ammo); SFX.tap(); } if(!armed||mode!=='foot') aiming=false; hurtT+=dt; if(hurtT>5&&!down) hp=Math.min(100,hp+4*dt); pain.style.opacity=Math.max(0,pain.style.opacity-dt*1.5);
   if(down){ down-=dt; if(down<=0){ down=0; respawn(); } return; }
   if(mode!=='foot') armed=false;
   /* running people over */
@@ -237,7 +245,7 @@ function wantedUpdate(dt,o){
   gun.visible=armed; if(armed){ point(me,'RightArm','RightForeArm',V3(-0.1,1,pitch-0.08)); point(me,'RightForeArm','RightHand',V3(0.05,1,pitch));
     const h=bone(me,'RightHand'); if(h){ me.g.updateMatrixWorld(true); h.getWorldPosition(gun.position); me.g.worldToLocal(gun.position); gun.position.z+=0.1; gun.position.y+=0.03; gun.rotation.x=-pitch; } }
   cross.style.display=armed?'block':'none';
-  hud2.innerHTML='<div class="s'+(stars&&hidden>0&&Math.floor(performance.now()/300)%2?' off':'')+'">'+(stars?'★'.repeat(stars)+'<span style="color:#0005">'+'★'.repeat(Math.max(0,3-stars))+'</span>':'')+'</div><div class="hp"><i style="width:'+Math.max(0,hp)+'%"></i></div><div>'+(armed?'Pistol · '+ammo:'Q draw pistol · '+ammo)+'</div>';
+  hud2.innerHTML='<div class="s'+(stars&&hidden>0&&Math.floor(performance.now()/300)%2?' off':'')+'">'+(stars?'★'.repeat(stars)+'<span style="color:#0005">'+'★'.repeat(Math.max(0,3-stars))+'</span>':'')+'</div><div class="hp"><i style="width:'+Math.max(0,hp)+'%"></i></div><div>'+(armed?'<div style="font:26px Impact">PISTOL</div>'+(reloading>0?'reloading...':Math.min(clip,ammo)+' <span style="opacity:.6">/ '+Math.max(0,ammo-Math.min(clip,ammo))+'</span>'):'Unarmed')+'</div>';
 }
 
 /* for automated testing */

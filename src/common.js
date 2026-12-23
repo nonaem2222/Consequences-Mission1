@@ -55,11 +55,38 @@ const ASSET=(function(){
   return {load,fit,car,plane};
 })();
 
+/* ---- settings, key bindings, saves (used by the main menu and the pause menu) ---- */
+const LS={get(k){try{return JSON.parse(localStorage.getItem('consq_'+k))}catch(e){return null}}, set(k,v){try{localStorage.setItem('consq_'+k,JSON.stringify(v))}catch(e){}}, del(k){try{localStorage.removeItem('consq_'+k)}catch(e){}}};
+const CFG=Object.assign({subs:true,sens:1,invert:false,vol:0.7,keys:{}},LS.get('settings')||{});
+const ACTIONS=[['KeyW','Walk / accelerate'],['KeyS','Back / brake'],['KeyA','Left'],['KeyD','Right'],['ShiftLeft','Run'],['KeyE','Use / get in'],['KeyQ','Weapon (hold: wheel)'],['KeyR','Reload'],['KeyP','Phone'],['KeyM','Big map'],['KeyG','GPS'],['KeyH','Horn'],['Space','Handbrake / climb'],['KeyC','Look back']];
+const keyFor=a=>CFG.keys[a]||a, keyName=c=>c.replace(/^Key|^Digit/,'').replace('ShiftLeft','Shift').replace('Arrow','');
+let binding=null;
+for(const type of ['keydown','keyup']) addEventListener(type,e=>{
+  if(!e.isTrusted) return;
+  if(binding){ e.preventDefault(); e.stopImmediatePropagation(); if(type==='keydown') binding(e.code); return; }
+  const to=ACTIONS.find(a=>keyFor(a[0])===e.code), moved=ACTIONS.some(a=>a[0]===e.code&&keyFor(a[0])!==e.code);
+  const code=to?to[0]:(moved?'':e.code); if(code===e.code) return;
+  e.preventDefault(); e.stopImmediatePropagation(); if(code) dispatchEvent(new KeyboardEvent(type,{code,repeat:e.repeat}));
+},true);
+function applyCfg(){ LS.set('settings',CFG); document.body.classList.toggle('nosubs',!CFG.subs); if(typeof SFX!=='undefined') SFX.volume(CFG.vol); }
+function settingsUI(box,back){
+  box.innerHTML='<h2>Settings</h2><label>Subtitles <input type="checkbox" id="s-sub" '+(CFG.subs?'checked':'')+'></label><label>Mouse sensitivity <input type="range" id="s-sens" min="0.3" max="2.5" step="0.1" value="'+CFG.sens+'"></label><label>Invert mouse up/down <input type="checkbox" id="s-inv" '+(CFG.invert?'checked':'')+'></label><label>Volume <input type="range" id="s-vol" min="0" max="1" step="0.05" value="'+CFG.vol+'"></label><h3>Controls (click one, then press a key)</h3><div class="binds">'+ACTIONS.map(a=>'<div><span>'+a[1]+'</span><button data-bind="'+a[0]+'">'+keyName(keyFor(a[0]))+'</button></div>').join('')+'</div><button id="s-reset">Reset controls</button><button id="s-back">Back</button>';
+  const q=id=>box.querySelector('#'+id);
+  q('s-sub').onchange=e=>{CFG.subs=e.target.checked; applyCfg();}; q('s-inv').onchange=e=>{CFG.invert=e.target.checked; applyCfg();};
+  q('s-sens').oninput=e=>{CFG.sens=+e.target.value; applyCfg();}; q('s-vol').oninput=e=>{CFG.vol=+e.target.value; applyCfg();};
+  q('s-reset').onclick=()=>{CFG.keys={}; applyCfg(); settingsUI(box,back);}; q('s-back').onclick=back;
+  box.querySelectorAll('[data-bind]').forEach(b=>b.onclick=()=>{ b.textContent='press a key...'; binding=code=>{ binding=null; if(code!=='Escape'){ const a=b.dataset.bind, old=keyFor(a), other=ACTIONS.find(x=>keyFor(x[0])===code); if(other) CFG.keys[other[0]]=old; CFG.keys[a]=code; applyCfg(); } settingsUI(box,back); }; });
+}
+const SAVED=['game','passed','passed2','car'];
+function saveSlot(i){ const data={}; SAVED.forEach(k=>data[k]=LS.get(k)); LS.set('slot'+i,{when:new Date().toLocaleString(),data}); }
+function loadSlot(i){ const s=LS.get('slot'+i); if(!s) return; SAVED.forEach(k=>s.data[k]===null?LS.del(k):LS.set(k,s.data[k])); location.hash='free'; location.reload(); }
+const slotText=i=>{ const s=LS.get('slot'+i); return 'Slot '+i+(s?' · $'+((s.data.game&&s.data.game.money)||0)+' · '+(s.data.passed2?'Brunch done':'Make an Offer done')+' · '+s.when:' · empty'); };
+
 /* ---- sound, all made in the browser ---- */
 const SFX=(function(){
   let ac, out, buf;
   function init(){
-    if(!ac){ ac=new (window.AudioContext||window.webkitAudioContext)(); out=ac.createGain(); out.gain.value=0.7; out.connect(ac.destination);
+    if(!ac){ ac=new (window.AudioContext||window.webkitAudioContext)(); out=ac.createGain(); out.gain.value=CFG.vol; out.connect(ac.destination);
       buf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate); const d=buf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; }
     if(ac.state==='suspended') ac.resume(); return ac;
   }
@@ -81,7 +108,7 @@ const SFX=(function(){
     };
   }
   return {
-    motor,
+    motor, volume(v){ if(out) out.gain.value=v; },
     door(){ hiss(500,0.16,0.7); tone('sine',120,50,0.14,0.5); },
     start(){ for(let i=0;i<6;i++){ tone('sawtooth',62,38,0.13,0.28,0.25+i*0.17); hiss(900,0.09,0.2,0.25+i*0.17); }
       tone('sawtooth',55,190,0.45,0.4,1.3); tone('sawtooth',190,60,0.7,0.35,1.75); hiss(700,0.9,0.25,1.3); },
@@ -100,3 +127,4 @@ const SFX=(function(){
 
 /* objective text: words written *like this* are highlighted green */
 const objective=(el,text)=>{ el.innerHTML=text.replace(/\*([^*]+)\*/g,'<span style="color:#5ee06a">$1</span>'); };
+applyCfg();

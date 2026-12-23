@@ -71,11 +71,11 @@ addEventListener('keydown',e=>{ if(talking&&!e.repeat&&e.code==='Digit1') nextLi
 
 function goal(t,line){ objective(objEl,t); if(line!==undefined) lineEl.innerHTML=line; }
 function carAt(p,yaw){ const g=ASSET.car(null); g.position.set(p.x,0,p.z); g.rotation.y=yaw; scene.add(g); left.push(g); return g; }
-function startM2(){ m2='drive'; m2dest={x:dDoor.x,z:dDoor.z,name:'The diner'};
+function offerM2(){ m2='offer'; m2dest={x:dDoor.x,z:dDoor.z,name:'The diner'};
   message('Andres','It\'s Andres. I need to tell you something. Not on the phone. Meet me at the diner. Brunch.');
   if(!parked&&!left.some(g=>g.position.distanceTo(PARK)<25)) carAt(PARK,motelAng);
-  andy=make(seatA.x,seatA.z,andresLook()); andy.g.rotation.y=DINER[2];
-  goal('Drive to the *diner* and meet *Andres*. (*G* for GPS)'); }
+  goal('Go to the *A* marker at the *diner*. (*G* for GPS)'); }
+function startM2(){ m2='drive'; andy=make(seatA.x,seatA.z,andresLook()); andy.g.rotation.y=DINER[2]; dinerOpen=true; SFX.door(); goal('Meet *Andres* inside.'); }
 
 function endTalk(){ m2='return'; m2dest=null; path=null; sitting=false; me.g.position.copy(DI.w(40,45)); me.g.position.y=0; andy.g.position.copy(DI.w(30,55)); goal('Drive back to the *motel* with *Andres*.','Andres: "Your place. Let\'s go."'); }
 let sitting=false, dinerIn=false;
@@ -135,7 +135,7 @@ function m2Use(){
   if(talking){ nextLine(); return true; }
   if(cine>0) return true;
   if(mode!=='foot') return false;
-  if(near(dDoor,2.4)){ if(!m2){ lineEl.textContent='The diner. You have no reason to go in yet.'; return true; } const [a,b]=DI.l(me.g.position.x,me.g.position.z);
+  if(near(dDoor,2.4)){ if(!m2||m2==='offer'){ lineEl.textContent='The diner. You have no reason to go in yet.'; return true; } const [a,b]=DI.l(me.g.position.x,me.g.position.z);
     if(dinerOpen&&a>-24&&a<0&&b>68&&b<96){ lineEl.textContent='Step out of the doorway to close it.'; return true; } dinerOpen=!dinerOpen; SFX.door(); return true; }
   if(m2==='drive'&&near(booth,2.6)){ m2='talk'; sitting=true; me.g.position.set(seatMe.x,0,seatMe.z); me.g.rotation.y=DINER[2]+Math.PI; goal(''); say(TALK,endTalk); return true; }
   return false;
@@ -151,8 +151,8 @@ function m2Respawn(){
 function m2Update(dt,o){
   m2T+=dt; dHinge.rotation.y+=((dinerOpen?-1.75:0)-dHinge.rotation.y)*Math.min(1,dt*6);
   const inD=mode==='foot'&&inDiner(me.g.position.x,me.g.position.z); dinerIn=inD;
-  if(!m2){ if(step==='end'&&!stars&&doneEl.style.display!=='grid'){ if(m2T>8) startM2(); } else m2T=0; }
-  if(m2==='drive'){ sit(andy,0.07); if(mode==='foot'&&inD) goal('Sit down with *Andres*. Press *E* at his booth.'); else if(mode==='foot'&&near(dDoor,12)) goal('Press *E* to open the *door* and go in.'); }
+  if(!m2){ if(step==='end'&&!stars&&doneEl.style.display!=='grid'){ if(m2T>8) offerM2(); } else m2T=0; }
+  if(m2==='drive'){ sit(andy,0.07); if(mode==='foot'&&inD) goal('Sit down with *Andres*.'); }
   if(m2==='talk'){ sit(andy,0.07); sit(me,0.07); }
   /* Andres walks with you, and gets in when you drive */
   if(andy&&(m2==='return'||m2==='home')){ andy.g.visible=mode==='foot'; andy.g.position.y=0;
@@ -177,4 +177,4 @@ function roommate(dt){
   else { const s=rw(62,18); g.position.set(s.x,0,s.z); g.rotation.set(0,yaw-Math.PI/2,0); sit(mate.p,-0.32); mate.prop.visible=g.visible; posePhone({who:{p:mate.p},prop:mate.prop}); }
   if(here&&(mate.t+=dt)>7){ mate.t=0; const L=mateMode?['Andres: "Zzz... not the blue bag..."']:['Andres: "Richard, how close are you?"','Andres: "No. Don\'t trip the alarm. Slow is fine."','Andres: "He left the other account open? Get in there."']; lineEl.textContent=L[Math.random()*L.length|0]; }
 }
-window.__m2={get m2(){return m2},set m2(v){m2=v},startM2,ambush,DI,AL,dDoor,dOut,booth,alleyMouth,get talking(){return talking},get cine(){return cine},m2Cine,get dinerOpen(){return dinerOpen},get andy(){return andy},get mateMode(){return mateMode}};
+window.__m2={get m2(){return m2},set m2(v){m2=v},startM2,offerM2,ambush,DI,AL,dDoor,dOut,booth,alleyMouth,get talking(){return talking},get cine(){return cine},m2Cine,get dinerOpen(){return dinerOpen},get andy(){return andy},get mateMode(){return mateMode}};

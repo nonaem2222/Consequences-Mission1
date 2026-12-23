@@ -221,8 +221,8 @@ let aiming=false, told=null, vx=0, vy=0; const locked=()=>document.pointerLockEl
 C.addEventListener('mousedown',e=>{ if(e.button===2) aiming=true; else if(locked()||aiming) shoot(); if(!locked()&&C.requestPointerLock){ const p=C.requestPointerLock(); if(p&&p.catch) p.catch(()=>{}); } });
 addEventListener('mouseup',e=>{ if(e.button===2) aiming=false; }); addEventListener('blur',()=>aiming=false);
 C.oncontextmenu=e=>e.preventDefault();
-addEventListener('mousemove',e=>{ if(!locked()) return; if(wheel.style.display==='block'){ vx=Math.max(-90,Math.min(90,vx+e.movementX)); vy=Math.max(-90,Math.min(90,vy+e.movementY)); if(Math.hypot(vx,vy)>30) mark(Math.round((Math.atan2(vx,-vy)+6.283)/6.283*5)%5); return; }
-  const k=aiming?.0015:.0026; yaw-=e.movementX*k; pitch=Math.max(-.4,Math.min(1.2,pitch+e.movementY*k*.8)); });
+addEventListener('mousemove',e=>{ if(!locked()) return; if(wheel.style.display==='block'){ vx=Math.max(-90,Math.min(90,vx+(e.movementX*CFG.sens))); vy=Math.max(-90,Math.min(90,vy+(e.movementY*CFG.sens*(CFG.invert?-1:1)))); if(Math.hypot(vx,vy)>30) mark(Math.round((Math.atan2(vx,-vy)+6.283)/6.283*5)%5); return; }
+  const k=aiming?.0015:.0026; yaw-=(e.movementX*CFG.sens)*k; pitch=Math.max(-.4,Math.min(1.2,pitch+(e.movementY*CFG.sens*(CFG.invert?-1:1))*k*.8)); });
 C.onpointerup=e=>{ if(drag&&drag.m<6&&e.button===0&&!locked()&&!aiming) shoot(); drag=null; };
 const pad=$('pad'); '123456789C0'.split('').forEach(k=>{ const b=document.createElement('button'); b.textContent=k; b.onclick=()=>key(k); pad.appendChild(b); });
 const disp=pad.firstChild;
