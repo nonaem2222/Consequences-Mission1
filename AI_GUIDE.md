@@ -43,3 +43,11 @@ Build, open with no console errors, and play mission 1 from landing to "Mission 
 - The room is the Meshy model `assets/models/Room.glb` (game copy `assets/game/room.glb`), standing beside the motel as Room 1. Code is in `src/wanted.js` (`roomGroup`).
 - The player walks in: E opens or closes the door. No teleporting in or out. (Free roam and reloads may start him inside.)
 - The model only had a bed wall and a door wall. The other two walls, roof, outer shell, sign and door frame are added in code. Furniture colliders are the `FURNITURE` list.
+
+## Mission 2 ("Brunch") and police
+- Code is in `src/mission2.js`. Diner = `assets/game/diner.glb` + `roof.glb`; the alley is built in code. Positions `DINER` and `ALLEY` are in `src/mission1.js`.
+- Flow: Andres texts after mission 1 -> meet at diner -> talk -> drive home -> 4-star ambush -> alley -> motel -> warning. Afterwards Andres lives in the room (asleep or on the phone to Richard).
+- The dialogue (`TALK`, `WARN`) is a draft; the user writes the story and may replace it.
+- Police (`chase` in `src/wanted.js`): up to 4 stars, faster cars, ramming, roadblocks from 3 stars, search at last seen position.
+- Open question: Andres uses the `mako` character model (as in the prologue), but Mako is a separate character in the story.
+

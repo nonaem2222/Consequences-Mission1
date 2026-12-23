@@ -21,6 +21,10 @@ function nearestRoad(x,z){ let best=segs[0],bd=1e9; for(const s of segs){const d
 const F=W([475,143]), M=(()=>{ const m=W([1105,1560]), r=nearestRoad(m[0],m[1]), d=r.d||1;   // the motel stands right beside its road
   return [r.x+(m[0]-r.x)/d*34, r.z+(m[1]-r.z)/d*34]; })();
 
+/* mission 2 places: [x,z,facing] of the diner, and the alley off the road home */
+const DINER=(()=>{ const r=nearestRoad(-96,1472), n=r.s.uz<=r.s.ux?[r.s.uz,-r.s.ux]:[-r.s.uz,r.s.ux], x=r.x+n[0]*(r.s.w/2+17), z=r.z+n[1]*(r.s.w/2+17); return [x,z,Math.atan2(r.x-x,r.z-z)]; })();
+const ALLEY=(()=>{ const r=nearestRoad(10,1622), n=[r.s.uz,-r.s.ux], d=r.s.w/2+19, x=r.x+n[0]*d, z=r.z+n[1]*d; return {x,z,yaw:Math.atan2(-n[0],-n[1]),ux:r.s.ux*(r.s.uz>0?1:-1),uz:r.s.uz*(r.s.uz>0?1:-1)}; })();
+
 /* ================= ground and roads (textures baked from the Meshy tiles) ================= */
 const tex=(src,rx,ry)=>{const t=new THREE.TextureLoader().load(src); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx,ry); t.anisotropy=8; return t;};
 const lam=(o)=>new THREE.MeshLambertMaterial(o);
@@ -58,6 +62,7 @@ const lots=[], cells=new Map(), CELL=40, key=(x,z)=>Math.floor(x/CELL)+','+Math.
     const list=core?['tower','tower','apartment','apartment','strip','corner','laundry','marcus','alexandro']:ind?['warehouse','warehouse','warehouse','corner']:home?['house','house','house','house','andys','apartment','corner']:['strip','corner','laundry','apartment','house','house','marcus'];
     const kind=list[rnd()*list.length|0], r=nearestRoad(x,z);
     const ang=Math.round(Math.atan2(r.x-x,r.z-z)/(Math.PI/2))*(Math.PI/2);        // front (+z) faces the road
+    if(Math.hypot(x-DINER[0],z-DINER[1])<34||Math.hypot(x-ALLEY.x,z-ALLEY.z)<44) continue;
     lots.push({x,z,kind,ang,home:kind==='house'||kind==='andys'});
   }
   if(GROUND.grass){ const g=new THREE.PlaneGeometry(34,34).rotateX(-Math.PI/2), h=lots.filter(l=>l.home);
@@ -66,7 +71,7 @@ const lots=[], cells=new Map(), CELL=40, key=(x,z)=>Math.floor(x/CELL)+','+Math.
 })();
 const CH=180, chunks=new Map();
 function addSolid(x,z,hw,hd){ const s={x,z,hw,hd}; for(let i=Math.floor((x-hw)/CELL);i<=Math.floor((x+hw)/CELL);i++) for(let j=Math.floor((z-hd)/CELL);j<=Math.floor((z+hd)/CELL);j++){const k=i+','+j; if(!cells.has(k))cells.set(k,[]); cells.get(k).push(s);} }
-const hit=(x,z,r)=>{const l=cells.get(key(x,z)); if(l) for(const s of l) if(Math.abs(x-s.x)<s.hw+r&&Math.abs(z-s.z)<s.hd+r) return true; const rh=roomHit(x,z,r); if(rh!==null) return rh;
+const hit=(x,z,r)=>{const l=cells.get(key(x,z)); if(l) for(const s of l) if(Math.abs(x-s.x)<s.hw+r&&Math.abs(z-s.z)<s.hd+r) return true; const rh=roomHit(x,z,r); if(rh!==null) return rh; const mh=m2Hit(x,z,r); if(mh!==null) return mh;
   return wet(x,z)&&!segs.some(s=>dist2(x,z,s)<s.w/2+1)};   // roads over water are bridges
 const geoOf=(name,size)=>ASSET.load(name).then(src=>{ const f=ASSET.fit(src,size,'max',0); f.updateMatrixWorld(true); let mesh; f.traverse(o=>{if(o.isMesh)mesh=o}); const g=mesh.geometry.clone().applyMatrix4(mesh.matrixWorld); g.computeBoundingSphere(); return {g,m:mesh.material,size:f.userData.size}; });
 const buildingsReady=Promise.all(Object.entries(KIND).map(([k,size])=>Promise.all([geoOf(k,size),geoOf(k+'_far',size)]).then(([near,far])=>{
@@ -203,7 +208,8 @@ scr.addEventListener('click',e=>{ const t=e.target.closest('[data-go],[data-pric
 const message=(who,text)=>{ msgs.unshift([who,text]); SFX.buzz(); lineEl.textContent='📱 '+who+': '+text; if(phoneOpen) draw(); };
 
 /* ================= story ================= */
-let money=0, step='land', T=0, mode='plane', spd=46, head=-Math.PI/2, ride=null, big=false, gpsOn=false, path=null, choice='', police=null, cop=null, andres=null, crank=0;
+let money=0, step='land', T=0, mode='plane', spd=46, head=-Math.PI/2, ride=null, big=false, gpsOn=false, path=null, choice='', police=null, cop=null, andres=null, crank=0, m2dest=null, m2hold=false;
+const target=()=>m2dest||{x:motelDoor.x,z:motelDoor.z,name:'Tere No-Tell Motel'};
 const K={}; const left=[];
 const pay=n=>{money+=n; moneyEl.textContent='$'+money; SFX.cash(); if(phoneOpen) draw();};
 function go(s,goal,line){ step=s; T=0; objective(objEl,goal||''); if(line!==undefined) lineEl.innerHTML=line; }
@@ -225,11 +231,12 @@ addEventListener('keydown',e=>{ if(['Space','Tab'].includes(e.code)) e.preventDe
 addEventListener('keyup',e=>{K[e.code]=0}); addEventListener('blur',()=>{for(const k in K)K[k]=0});
 
 function gps(){ if(mode!=='car') return; SFX.tap(); gpsOn=true; gpsEl.style.display='block';
-  if(!path){ gpsEl.innerHTML='<div style="font-size:12px;opacity:.7">GPS · where to?</div><button id="gmotel">1 · Tere No-Tell Motel</button>'; gpsEl.style.pointerEvents='auto'; document.getElementById('gmotel').onclick=setRoute; } }
-function setRoute(){ SFX.ding(); path=route(ride.position.x,ride.position.z,motelDoor.x,motelDoor.z); if(step==='gps') go('drive','Drive to the *Tere No-Tell Motel*.','GPS: "Starting route to Tere No-Tell Motel."'); }
+  if(!path){ gpsEl.innerHTML='<div style="font-size:12px;opacity:.7">GPS · where to?</div><button id="gmotel">1 · '+target().name+'</button>'; gpsEl.style.pointerEvents='auto'; document.getElementById('gmotel').onclick=setRoute; } }
+function setRoute(){ SFX.ding(); path=route(ride.position.x,ride.position.z,target().x,target().z); if(step==='gps') go('drive','Drive to the *Tere No-Tell Motel*.','GPS: "Starting route to Tere No-Tell Motel."'); }
 
 function getIn(g){ ride=g; head=g.rotation.y; mode='car'; me.g.visible=false; spd=0; crank=2.0; openPhone(false); SFX.door(); SFX.start(); }
 function use(){
+  if(m2Use()) return;
   if(mode==='foot'&&!phoneOpen&&useMotel()) return;
   if(mode==='car'){ if(Math.abs(spd)>4) return; SFX.door(); onFoot(ride.position.x-Math.cos(head)*2.8,ride.position.z+Math.sin(head)*2.8); gpsEl.style.display='none'; gpsOn=false;
     if(ride!==openCar||step==='end'||step==='walkin'){ if(Math.hypot(ride.position.x-PARK.x,ride.position.z-PARK.z)<5.5) parkCar(ride); }
@@ -293,7 +300,7 @@ let stepT=0, skidT=0;
 function touches(g,x,z,f){ const ax=-Math.sin(g.rotation.y), az=-Math.cos(g.rotation.y);
   return [-2.2,0,2.2].some(k=>{ const dx=x+f[0]*k-g.position.x, dz=z+f[1]*k-g.position.z; return Math.abs(dx*ax+dz*az)<2.9&&Math.abs(dx*az-dz*ax)<1.9; }); }
 function control(dt){
-  const lock=phoneOpen||step==='hey'||down>0;
+  const lock=phoneOpen||step==='hey'||down>0||!!talking;
   const turn=lock?0:(K.KeyA||K.ArrowLeft?1:0)-(K.KeyD||K.ArrowRight?1:0), gas=lock?0:(K.KeyW||K.ArrowUp?1:0), brk=lock?0:(K.KeyS||K.ArrowDown?1:0);
   if(mode==='plane'){
     const p=myPlane.position, air=p.y>0.01; head+=turn*dt*0.55; spd=Math.max(air?26:0,Math.min(60,spd+(gas*12-brk*16-(air?0:10))*dt));
@@ -320,7 +327,7 @@ function control(dt){
   head+=turn*dt*(1.7+hand*0.8)*Math.max(-1,Math.min(1,spd/9));
   if(((brk&&spd>12)||(turn&&Math.abs(spd)>24)||(hand&&Math.abs(spd)>8))&&(skidT-=dt)<0){ SFX.skid(); skidT=0.3; }
   const f=fwd(), nx=p.x+f[0]*spd*dt, nz=p.z+f[1]*spd*dt, front=spd>=0?2.6:-2.6;
-  const bump=hit(nx+f[0]*front,nz+f[1]*front,0.8)||traffic.some(t=>t.g.visible&&touches(t.g,nx,nz,f)&&Math.hypot(t.g.position.x-nx,t.g.position.z-nz)<Math.hypot(t.g.position.x-p.x,t.g.position.z-p.z));
+  const bump=hit(nx+f[0]*front,nz+f[1]*front,0.8)||units.some(u=>touches(u.car,nx,nz,f)&&Math.hypot(u.car.position.x-nx,u.car.position.z-nz)<Math.hypot(u.car.position.x-p.x,u.car.position.z-p.z))||traffic.some(t=>t.g.visible&&touches(t.g,nx,nz,f)&&Math.hypot(t.g.position.x-nx,t.g.position.z-nz)<Math.hypot(t.g.position.x-p.x,t.g.position.z-p.z));
   if(bump){ if(Math.abs(spd)>5) SFX.crash(); spd*=-0.25; } else { p.x=nx; p.z=nz; }
   ride.rotation.y=head;
   /* gears: revs climb then drop at each change */
@@ -358,13 +365,13 @@ function radar(o){
   mg.drawImage(img,0,0,1988,1864);
   if(path){ mg.strokeStyle='#b44cff'; mg.lineWidth=(big?7:6)/sc; mg.lineJoin=mg.lineCap='round'; mg.beginPath(); path.forEach((q,i)=>mg[i?'lineTo':'moveTo'](u(q[0]),v(q[1]))); mg.stroke(); }
   const dot=(x,z,c)=>{mg.fillStyle=c; mg.beginPath(); mg.arc(u(x),v(z),6/sc,0,7); mg.fill();};
-  if(step==='sell') dot(myPlane.position.x,myPlane.position.z,'#5ee06a'); if(step==='take') dot(openCar.position.x,openCar.position.z,'#5ee06a'); if(path) dot(motelDoor.x,motelDoor.z,'#5ee06a'); if(step==='room') dot(doorOut.x,doorOut.z,'#5ee06a'); if(step==='land') dot(F[0],F[1],'#5ee06a');
+  if(step==='sell') dot(myPlane.position.x,myPlane.position.z,'#5ee06a'); if(step==='take') dot(openCar.position.x,openCar.position.z,'#5ee06a'); if(path) dot(target().x,target().z,'#5ee06a'); if(m2==='drive') dot(dDoor.x,dDoor.z,'#5ee06a'); units.forEach(u=>{ if(!u.dead) dot(u.car.position.x,u.car.position.z,Math.floor(performance.now()/250)%2?'#ff3030':'#3060ff'); }); if(step==='room') dot(doorOut.x,doorOut.z,'#5ee06a'); if(step==='land') dot(F[0],F[1],'#5ee06a');
   mg.translate(u(o.x),v(o.z)); mg.rotate(-head); mg.fillStyle='#fff'; mg.strokeStyle='#000'; mg.lineWidth=2/sc; mg.beginPath(); mg.moveTo(0,-10/sc); mg.lineTo(7/sc,8/sc); mg.lineTo(-7/sc,8/sc); mg.closePath(); mg.fill(); mg.stroke();
 }
 let reT=0;
 function guide(dt){
   if(!path||!gpsOn||mode!=='car') return; const p=ride.position;
-  if((reT+=dt)>1.5){ reT=0; path=route(p.x,p.z,motelDoor.x,motelDoor.z); }
+  if((reT+=dt)>1.5){ reT=0; path=route(p.x,p.z,target().x,target().z); }
   let remain=0; for(let i=1;i<path.length;i++) remain+=Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]);
   /* first real bend ahead */
   let i=1; while(i<path.length-1&&Math.hypot(path[i][0]-p.x,path[i][1]-p.z)<14) i++;
@@ -374,13 +381,14 @@ function guide(dt){
   const want=Math.atan2(-(path[i][0]-p.x),-(path[i][1]-p.z)), off=Math.atan2(Math.sin(want-head),Math.cos(want-head));
   if(Math.abs(off)>2){ msg='Turn around'; arrow='↶'; at=0; }
   if(remain<45){ msg='You have arrived'; arrow='★'; }
-  gpsEl.innerHTML='<b>'+arrow+'</b>'+msg+(at?' · '+Math.round(at)+' m':'')+'<div style="font-size:12px;opacity:.7">Tere No-Tell Motel · '+Math.round(remain)+' m</div>';
+  gpsEl.innerHTML='<b>'+arrow+'</b>'+msg+(at?' · '+Math.round(at)+' m':'')+'<div style="font-size:12px;opacity:.7"> '+target().name+' · '+Math.round(remain)+' m</div>';
 }
 
 /* ================= main loop ================= */
 let last=performance.now(), ready=false; const camAt=new THREE.Vector3(); let snap=true;
-const KEYS={plane:'W/S throttle · A/D steer<br>Space climb · Shift descend',foot:'W/S walk · A/D turn · Shift run · E use<br>Click: mouse look · Q pistol · left click fire<br>P phone · M map',car:'W gas · S brake/reverse · A/D steer<br>Space handbrake · H horn · G GPS · E get out'};
+const KEYS={plane:'W/S throttle · A/D steer<br>Space climb · Shift descend',foot:'W/S walk · A/D turn · Shift run · E use<br>Click: mouse look · Q pistol · left click fire<br>P phone · M map',car:'W gas · S brake/reverse · A/D steer<br>Space handbrake · H horn · G GPS · C look back · E get out'};
 function frame(dt){
+  if(m2Cine(dt)) return;
   T+=dt; story(dt); const o=control(dt); world(o,dt); guide(dt);
   if(step==='landing'){ hisPlane.userData.prop.rotation.z+=20*dt; OTHER.set(75,0.02+0.08*Math.min(1,T/9)); } else if(step==='leave'&&!andres.g.visible) OTHER.set(50+T*14,0.09); else OTHER.set(60,0);
   if(police&&police.visible){ const on=Math.floor(performance.now()/180)%2; police.userData.l[0].visible=!!on; police.userData.l[1].visible=!on; }
@@ -391,15 +399,18 @@ function frame(dt){
   if(mode==='foot'&&myPlane.visible&&Math.hypot(want.x-myPlane.position.x,want.z-myPlane.position.z)<7) want.y=Math.max(want.y,6.5);   // look over the wings
   if(armed){ want.set(o.x-f[0]*3.4-f[1]*0.9,2.3-pitch,o.z-f[1]*3.4+f[0]*0.9); }
   if(inRoom){ const [cx,cz]=rl(o.x-f[0]*2.4,o.z-f[1]*2.4); want.copy(rw(Math.max(-77,Math.min(73,cx)),Math.max(-90,Math.min(89,cz)),2.5)); }
-  const fov=inRoom?78:62; if(camera.fov!==fov){ camera.fov=fov; camera.near=inRoom?0.2:0.5; camera.updateProjectionMatrix(); }
-  if(snap||armed||inRoom){ camera.position.copy(want); snap=false; } else camera.position.lerp(want,1-Math.exp(-dt*(mode==='plane'?20:9)));
+  if(dinerIn&&mode==='foot'){ const [cx,cz]=DI.l(o.x-f[0]*3,o.z-f[1]*3); want.copy(DI.w(Math.max(-76,Math.min(76,cx)),Math.max(-84,Math.min(71,cz)),2.7)); camera.position.copy(want); }
+  const fov=inRoom||dinerIn?74:62; if(camera.fov!==fov){ camera.fov=fov; camera.near=fov>62?0.2:0.5; camera.updateProjectionMatrix(); }
+  if(snap||armed||inRoom||dinerIn){ camera.position.copy(want); snap=false; } else camera.position.lerp(want,1-Math.exp(-dt*(mode==='plane'?20:9)));
   if(step==='leave'&&andres&&!andres.g.visible) camera.lookAt(myPlane.position.x,myPlane.position.y+2,myPlane.position.z); else if(armed) camera.lookAt(camera.position.x+f[0]*10,camera.position.y+pitch*10-0.6,camera.position.z+f[1]*10); else camera.lookAt(o.x+f[0]*(inRoom?0.6:4),o.y+(inRoom?1.3:1.4),o.z+f[1]*(inRoom?0.6:4));
-  camera.updateMatrixWorld(); wantedUpdate(dt,o);
+  if(mode==='car'&&K.KeyC){ camera.position.set(o.x+f[0]*9,4,o.z+f[1]*9); camera.lookAt(o.x-f[0]*6,1.4,o.z-f[1]*6); }
+  if(sitting){ camera.position.copy(DI.w(20,4,2.1)); camera.lookAt(DI.w(69,2,1.25)); snap=true; }
+  camera.updateMatrixWorld(); wantedUpdate(dt,o); m2Update(dt,o);
   cull(o); if(!window.__norender){ radar(o); renderer.render(scene,camera); }
 }
 function loop(now){ requestAnimationFrame(loop); const dt=Math.min(0.05,Math.max(0,(now-last)/1000)); last=now; if(ready) frame(dt); }
-Promise.all([buildingsReady,ASSET.load('player'),ASSET.load('andres'),ASSET.load('car'),ASSET.load('car_far'),ASSET.load('prop'),ASSET.load('motel'),new Promise(r=>MAPIMG.complete?r():MAPIMG.onload=r)]).then(()=>setTimeout(()=>{
+Promise.all([buildingsReady,ASSET.load('player'),ASSET.load('andres'),ASSET.load('car'),ASSET.load('car_far'),ASSET.load('prop'),ASSET.load('motel'),ASSET.load('diner'),ASSET.load('roof'),ASSET.load('room'),ASSET.load('pistol'),new Promise(r=>MAPIMG.complete?r():MAPIMG.onload=r)]).then(()=>setTimeout(()=>{
   shot=photo(); loadEl.style.display='none'; ready=true;
   const car=store.get('car'); if(car){ parked=ASSET.car(car.hex); parked.position.copy(PARK); parked.rotation.y=car.yaw; scene.add(parked); }
-  if(location.hash==='#free'){ const s=store.get('game')||{}; money=0; pay(s.money||0); ammo=s.ammo===undefined?AMMO_START:s.ammo; myPlane.visible=false; go('end','','Tere No-Tell Motel.'); onFoot(roomSpawn.x,roomSpawn.z); head=Math.atan2(roomSpawn.x-bed.x,roomSpawn.z-bed.z); inRoom=true; } },300));
+  if(location.hash==='#free'||location.hash==='#mission2'){ if(location.hash==='#mission2'){ m2=null; m2T=6; store.set('passed',1); } const s=store.get('game')||{}; money=0; pay(s.money===undefined?1440:s.money); ammo=s.ammo===undefined?AMMO_START:s.ammo; myPlane.visible=false; go('end','','Tere No-Tell Motel.'); onFoot(roomSpawn.x,roomSpawn.z); head=Math.atan2(roomSpawn.x-bed.x,roomSpawn.z-bed.z); inRoom=true; } },300));
 requestAnimationFrame(loop);

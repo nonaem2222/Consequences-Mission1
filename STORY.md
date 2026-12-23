@@ -21,3 +21,7 @@ You rob First National Bank, escape in the car and fly off in a **yellow crop du
 ## Later (not built)
 - **Marcus**: retired hitman. **Mako**: corrupt cop with cartel ties. **Andy**: software engineer. **Alexandro**: mafia higher-up, not the boss.
 - Old-game threads (The Something, Nexora, La Palision): not decided. See reference/.
+
+## Mission 2: Brunch
+Andres messages you and wants to talk in person, over brunch at a diner. Anna and Solomon got caught. Richard flipped on them, but not on Andres (best friends since birth). Andres has a fraction of the money; most is encrypted, and Richard is slowly hacking back into the systems. He asks to stay with you until the police are gone, and you agree. Driving back, police ambush you (4 stars). Andres shoots out a tyre from the window, you hide in an alley, then tell him that if it happens again he is not welcome. He now lives in your motel room.
+

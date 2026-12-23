@@ -42,7 +42,7 @@ function crime(level,at,chance,except){
   people().forEach(w=>{ if(w!==except&&!w.dead&&w.p.g.visible&&sees(w.p.g.position,at,40)&&Math.random()<chance) startCall(w,level); });
   traffic.forEach(t=>{ if(t!==except&&!t.dead&&t.g.visible&&sees(t.g.position,at,38)&&Math.random()<chance*0.7){ t.car=true; t.t=t; startCall(t,level); } });
 }
-function setStars(n){ if(n>stars){ stars=n; SFX.siren(); hidden=0; lineEl.textContent=['','Police are looking for you.','Armed response.','Every unit: shoot on sight.'][n]; } }
+function setStars(n){ if(n>stars){ stars=n; SFX.siren(); hidden=0; lineEl.textContent=['','Police are looking for you.','Armed response.','Every unit: shoot on sight.','Four stars. They want you badly.'][n]; } }
 
 /* ---- hurting people ---- */
 function hurt(w,dmg,isCop){
@@ -73,54 +73,75 @@ function shoot(){
   if(best.cop) hurt(Object.assign(best.w,{p:best.w.officer}),1,true); else hurt(best.w,1,false);
 }
 
-/* ---- police ---- */
+/* ---- police: they drive hard, ram, block the road from 3 stars, and keep searching where they last saw you ---- */
+const TOP=[0,27,33,38,42], COUNT=[0,1,2,4,5], HIDE=[0,22,34,48,60], blocks=[];
+let lastSeen=null, blockT=8, shotCd=0, ramCd=0;
 function newUnit(){
   const o=me.g.visible?me.g.position:ride.position; let spot=null;
-  for(let i=0;i<60&&!spot;i++){ const r=nearestRoad(o.x+(Math.random()-0.5)*500,o.z+(Math.random()-0.5)*500), d=Math.hypot(r.x-o.x,r.z-o.z); if(d>110&&d<260) spot=r; }
-  if(!spot) spot=nearestRoad(o.x+150,o.z+100);
+  for(let i=0;i<60&&!spot;i++){ const r=nearestRoad(o.x+(Math.random()-0.5)*420,o.z+(Math.random()-0.5)*420), d=Math.hypot(r.x-o.x,r.z-o.z); if(d>90&&d<210) spot=r; }
+  if(!spot) spot=nearestRoad(o.x+130,o.z+90);
   const car=makePolice(); car.position.set(spot.x,0,spot.z);
   const officer=make(spot.x,spot.z,look('marcus',0x1d2634,0x151a24)); officer.g.visible=false;
-  units.push({car,officer,path:null,re:0,cool:1.5,grab:0,dead:false});
+  units.push({car,officer,path:null,re:0,v:12,cool:1.5,grab:0,dead:false,stun:0});
 }
-function clearUnits(){ units.forEach(u=>{ scene.remove(u.car); scene.remove(u.officer.g); }); units.length=0; }
-function clearWanted(){ stars=0; kills=0; hidden=0; clearUnits(); callers.slice().forEach(endCall); }
-function damage(n){ if(down) return; hp-=n; hurtT=0; pain.style.opacity=0.8; if(hp<=0) fail('WASTED'); }
+function clearUnits(){ units.forEach(u=>{ scene.remove(u.car); scene.remove(u.officer.g); }); units.length=0; blocks.forEach(g=>scene.remove(g)); blocks.length=0; }
+function clearWanted(){ stars=0; kills=0; hidden=0; lastSeen=null; clearUnits(); callers.slice().forEach(endCall); }
+function damage(n){ if(down) return; if(m2hold) n*=0.45; hp-=n; hurtT=0; pain.style.opacity=0.8; if(hp<=0) fail('WASTED'); }
 function fail(word){ if(down) return; down=3; busted=word==='BUSTED'?200:100; fade.style.display='grid'; fade.textContent=word; armed=false; openPhone(false); for(const k in K) K[k]=0; }
 function respawn(){
-  const fee=Math.min(money,busted); if(fee) pay(-fee); clearWanted(); hp=100; fade.style.display='none';
+  const fee=Math.min(money,busted); if(fee) pay(-fee); hp=100; fade.style.display='none';
+  if(m2Respawn()) return;
+  clearWanted();
   if(ride&&mode==='car'&&ride!==openCar) scene.remove(ride), ride=null; gpsEl.style.display='none'; gpsOn=false;
-  if(['end','walkin','pay','room','drive'].includes(step)) onFoot(motelDoor.x,motelDoor.z);
+  if(step==='drive') go('walkin','Walk to the *motel* door and press *E*.');
+  if(['end','walkin','pay','room'].includes(step)) onFoot(motelDoor.x,motelDoor.z);
   else if(step==='gps'){ onFoot(openCar.position.x+3,openCar.position.z); step='take'; }
   else onFoot(myPlane.position.x-12,myPlane.position.z+12);
   snap=true; lineEl.textContent=fee?'It cost you $'+fee+'.':'';
 }
+function roadblock(){
+  const f=fwd(), r=[130,100,170].map(d=>nearestRoad(ride.position.x+f[0]*d,ride.position.z+f[1]*d)).find(r=>Math.hypot(r.x-ride.position.x,r.z-ride.position.z)>70); if(!r) return false;
+  blocks.forEach(g=>scene.remove(g)); blocks.length=0;
+  for(const k of [-1,1]){ const g=makePolice(); g.position.set(r.x-r.s.uz*k*4,0,r.z+r.s.ux*k*4); g.rotation.y=Math.atan2(-r.s.ux,-r.s.uz)+Math.PI/2+k*0.15; blocks.push(g); }
+  lineEl.textContent='Roadblock ahead!'; return true;
+}
 function chase(dt,o){
-  const want=stars; while(units.length<want) newUnit();
-  let seen=false;
+  if(!m2hold) while(units.length<COUNT[stars]) newUnit();
+  shotCd-=dt; ramCd-=dt;
+  let seen=false; const f=fwd(), sight=mode==='car'?120:80;
   for(const u of units){
-    const c=u.car.position, g=u.officer.g, on=Math.floor(performance.now()/180)%2; u.car.userData.l[0].visible=!!on; u.car.userData.l[1].visible=!on;
-    const dCar=Math.hypot(o.x-c.x,o.z-c.z), from=g.visible&&!u.dead?g.position:c;
-    if(!u.dead&&!(inRoom&&!doorOpen)&&sees(from,o,80)) seen=true;
     if(u.dead) continue;
+    const c=u.car.position, g=u.officer.g, on=Math.floor(performance.now()/180)%2; u.car.userData.l[0].visible=!!on; u.car.userData.l[1].visible=!on;
+    if(u.stun>0){ u.stun-=dt; u.v=0; continue; }
+    const dCar=Math.hypot(o.x-c.x,o.z-c.z), from=g.visible?g.position:c, mine=!(inRoom&&!doorOpen)&&sees(from,o,sight);
+    if(mine){ seen=true; lastSeen={x:o.x,z:o.z}; }
     const chasing=g.visible?dCar>30:true;
     if(chasing){
-      if(g.visible){ g.visible=false; }
-      if((u.re-=dt)<=0){ u.re=1.2; u.path=sees(c,o,45)?[[c.x,c.z],[o.x,o.z]]:route(c.x,c.z,o.x,o.z); }
-      const stopAt=mode==='car'?6:14;
+      g.visible=false;
+      const goal=mine||m2hold?o:(lastSeen||o), lead=mode==='car'&&mine?Math.min(1.2,dCar/40):0, tx=goal.x+f[0]*spd*lead, tz=goal.z+f[1]*spd*lead;
+      if((u.re-=dt)<=0){ u.re=0.6; u.path=dCar<55&&mine&&sees(c,o,60)?[[c.x,c.z],[tx,tz]]:route(c.x,c.z,tx,tz); if(!mine&&!m2hold&&Math.hypot(goal.x-c.x,goal.z-c.z)<20){ lastSeen={x:goal.x+(Math.random()-0.5)*160,z:goal.z+(Math.random()-0.5)*160}; } }
+      const stopAt=mode==='car'?4.5:14;
       if(dCar>stopAt&&!inRoom){ let j=1; while(j<u.path.length-1&&Math.hypot(u.path[j][0]-c.x,u.path[j][1]-c.z)<6) j++;
-        const dx=u.path[j][0]-c.x, dz=u.path[j][1]-c.z, L=Math.hypot(dx,dz)||1, v=Math.min(L,(16+stars*4)*dt); c.x+=dx/L*v; c.z+=dz/L*v; u.car.rotation.y=Math.atan2(-dx,-dz); }
-      else if(mode==='foot'&&!inRoom){ g.visible=true; g.position.set(c.x+Math.cos(u.car.rotation.y)*2.2,0,c.z-Math.sin(u.car.rotation.y)*2.2); SFX.door(); }
+        const dx=u.path[j][0]-c.x, dz=u.path[j][1]-c.z, L=Math.hypot(dx,dz)||1, yaw=Math.atan2(-dx,-dz), turn=Math.atan2(Math.sin(yaw-u.car.rotation.y),Math.cos(yaw-u.car.rotation.y));
+        let top=TOP[stars]; if(dCar>90) top+=6; if(Math.abs(turn)>1) top=Math.min(top,17); if(mode==='car'&&dCar<14) top=Math.min(top,Math.max(12,Math.abs(spd)+4));
+        u.v+=Math.max(-30*dt,Math.min(16*dt,top-u.v)); const v=Math.min(L,u.v*dt); c.x+=dx/L*v; c.z+=dz/L*v; u.car.rotation.y+=turn*Math.min(1,dt*9); }
+      else { u.v=0; if(mode==='foot'&&!inRoom){ g.visible=true; g.position.set(c.x+Math.cos(u.car.rotation.y)*2.2,0,c.z-Math.sin(u.car.rotation.y)*2.2); SFX.door(); } }
+      for(const q of units){ if(q===u) continue; const dx=c.x-q.car.position.x, dz=c.z-q.car.position.z, d=Math.hypot(dx,dz); if(d<4.5&&d>0.01){ c.x+=dx/d*(4.5-d)*0.5; c.z+=dz/d*(4.5-d)*0.5; } }
     } else {
       const d=g.position.distanceTo(me.g.position);
       if(inRoom) continue;
-      if(d>(stars>1?12:1.4)) walk(u.officer,me.g.position,dt,4.6); else face(u.officer,me.g.position);
+      if(d>(stars>1?12:1.4)) walk(u.officer,me.g.position,dt,4.8); else face(u.officer,me.g.position);
       if(stars===1){ u.grab=d<1.7?u.grab+dt:0; if(u.grab>1.2) fail('BUSTED'); }
-      else if((u.cool-=dt)<=0&&d<32&&sees(g.position,me.g.position,32)){ u.cool=stars>2?1.0:1.7; SFX.shot(0.5); if(Math.random()<0.45) damage(stars>2?15:11); }
+      else if((u.cool-=dt)<=0&&d<32&&sees(g.position,me.g.position,32)){ u.cool=stars>2?1.0:1.7; SFX.shot(0.5); if(Math.random()<0.45) damage(stars>2?14:11); }
     }
-    if(mode==='car'&&dCar<8){ if(stars===1){ u.grab=Math.abs(spd)<2?u.grab+dt:0; if(u.grab>2) fail('BUSTED'); }
-      else if((u.cool-=dt)<=0){ u.cool=1.4; SFX.shot(0.5); if(Math.random()<0.3) damage(9); } }
+    if(mode==='car'&&dCar<9){ if(stars===1){ u.grab=Math.abs(spd)<2?u.grab+dt:0; if(u.grab>2) fail('BUSTED'); }
+      else { if(dCar<5.5&&ramCd<=0){ ramCd=3; spd*=0.75; head+=(Math.random()-0.5)*0.15; damage(4); SFX.crash(); }
+        if(shotCd<=0){ shotCd=1.3; SFX.shot(0.5); if(Math.random()<0.3) damage(6); } } }
   }
-  if(stars){ hidden=seen?0:hidden+dt; if(hidden>[0,20,30,45][stars]){ clearWanted(); lineEl.textContent='You lost them.'; } }
+  if(stars>=3&&mode==='car'&&!m2hold&&Math.abs(spd)>8&&(blockT-=dt)<=0){ blockT=roadblock()?16:2; }
+  blocks.forEach(g=>{ const on=Math.floor(performance.now()/180)%2; g.userData.l[0].visible=!!on; g.userData.l[1].visible=!on; });
+  if(mode==='car'&&Math.abs(spd)>3&&blocks.some(g=>touches(g,o.x,o.z,f))){ damage(8); SFX.crash(); spd*=-0.3; o.x-=f[0]*1.5; o.z-=f[1]*1.5; }
+  if(stars&&!m2hold){ hidden=seen?0:hidden+dt; if(hidden>HIDE[stars]){ clearWanted(); lineEl.textContent='You lost them.'; } }
 }
 
 /* ---- motel room and parking ---- */
@@ -170,7 +191,7 @@ let parked=null;
 function parkCar(g){ parked=g; const i=left.indexOf(g); if(i>-1) left.splice(i,1); store.set('car',{hex:g.userData.hex===undefined?null:g.userData.hex,yaw:g.rotation.y}); SFX.ding(); lineEl.textContent='Car parked and saved.'; }
 function save(){ store.set('game',{money,ammo}); }
 function missionPassed(){ go('end','','Home, for now.'); store.set('passed',1); save(); doneEl.style.display='grid'; document.exitPointerLock&&document.exitPointerLock();
-  doneEl.innerHTML='<big>MISSION PASSED</big><div>A room at Tere\'s. $'+money+' left.</div><div><button onclick="this.closest(\'#done\').style.display=\'none\'">Look around</button><button onclick="location.hash=\'mission1\';location.reload()">Replay mission 1</button></div>'; }
+  doneEl.innerHTML='<big>MISSION PASSED</big><div>A room at Tere\'s. $'+money+' left.</div><div><button onclick="this.closest(\'#done\').style.display=\'none\'">Continue</button><button onclick="location.hash=\'mission1\';location.reload()">Replay mission 1</button></div>'; }
 /* E at the door or the bed; returns true when it did something */
 function useMotel(){
   if(near(doorMid,2.0)){ if(step!=='room'&&step!=='end'){ lineEl.textContent='Locked. You need to pay Tere for it.'; return true; }
@@ -216,7 +237,7 @@ function wantedUpdate(dt,o){
   gun.visible=armed; if(armed){ point(me,'RightArm','RightForeArm',V3(-0.1,1,pitch-0.08)); point(me,'RightForeArm','RightHand',V3(0.05,1,pitch));
     const h=bone(me,'RightHand'); if(h){ me.g.updateMatrixWorld(true); h.getWorldPosition(gun.position); me.g.worldToLocal(gun.position); gun.position.z+=0.1; gun.position.y+=0.03; gun.rotation.x=-pitch; } }
   cross.style.display=armed?'block':'none';
-  hud2.innerHTML='<div class="s'+(stars&&hidden>0&&Math.floor(performance.now()/300)%2?' off':'')+'">'+(stars?'★'.repeat(stars)+'<span style="color:#0005">'+'★'.repeat(3-stars)+'</span>':'')+'</div><div class="hp"><i style="width:'+Math.max(0,hp)+'%"></i></div><div>'+(armed?'Pistol · '+ammo:'Q draw pistol · '+ammo)+'</div>';
+  hud2.innerHTML='<div class="s'+(stars&&hidden>0&&Math.floor(performance.now()/300)%2?' off':'')+'">'+(stars?'★'.repeat(stars)+'<span style="color:#0005">'+'★'.repeat(Math.max(0,3-stars))+'</span>':'')+'</div><div class="hp"><i style="width:'+Math.max(0,hp)+'%"></i></div><div>'+(armed?'Pistol · '+ammo:'Q draw pistol · '+ammo)+'</div>';
 }
 
 /* for automated testing */
